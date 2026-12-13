@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven("https://api.xposed.info/")
     }
 }
-rootProject.name = "TabQuickPanel"
+rootProject.name = "S10eQuickSettingsGrid"
 include(":app")
