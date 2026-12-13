@@ -1,17 +1,22 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
 }
 
-val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore.properties")
-    if (f.isFile) f.inputStream().use { load(it) }
-}
+val releaseKeystorePath = System.getenv("TABQP_KEYSTORE_PATH")
+val releaseStorePassword = System.getenv("TABQP_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("TABQP_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("TABQP_KEY_PASSWORD")
 
-fun signingProp(propKey: String, envKey: String): String? =
-    keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
-        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+val signingValues = listOf(
+    releaseKeystorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+)
+val signingRequested = signingValues.any { !it.isNullOrBlank() }
+require(!signingRequested || signingValues.all { !it.isNullOrBlank() }) {
+    "Temporary release signing requires all TABQP_KEYSTORE_* and TABQP_KEY_* environment variables."
+}
 
 android {
     namespace = "io.github.hyeokyoo.tabqp"
@@ -21,18 +26,17 @@ android {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.3.11-8.5"
+        versionCode = 16
+        versionName = "0.4.0-s10e"
     }
 
     signingConfigs {
         create("release") {
-            val path = signingProp("storeFile", "TABQP_KEYSTORE_PATH")
-            if (path != null) {
-                storeFile = file(path)
-                storePassword = signingProp("storePassword", "TABQP_KEYSTORE_PASSWORD")
-                keyAlias = signingProp("keyAlias", "TABQP_KEY_ALIAS")
-                keyPassword = signingProp("keyPassword", "TABQP_KEY_PASSWORD")
+            if (signingRequested) {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -40,12 +44,12 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            val rel = signingConfigs.getByName("release")
-            if (rel.storeFile != null) {
-                signingConfig = rel
+            if (signingRequested) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -54,4 +58,5 @@ android {
 
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
+    testImplementation("junit:junit:4.13.2")
 }
