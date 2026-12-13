@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tab Quick Panel</string>
-    <string name="module_description">Large-screen dual-shade and 8-column quick panel for One UI 9+ tablets.</string>
+    <string name="module_description">Configurable portrait and landscape Quick Settings grid adaptation for Samsung One UI.</string>
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
 
-    <string name="settings_subtitle">One UI 9+ tablet dual-shade &amp; 8-column quick panel</string>
+    <string name="settings_subtitle">Configurable portrait and landscape Quick Settings layouts</string>
     <string name="preview_title">Live preview</string>
     <string name="preview_ratio">Tablet landscape</string>
 
@@ -41,6 +41,11 @@
     <string name="pref_two_col_headers_desc">Display subtle labels above the left and right notification columns.</string>
 
     <string name="sec_quick_panel">Quick Panel</string>
+    <string name="pref_portrait_columns_title">Portrait grid columns</string>
+    <string name="pref_portrait_columns_desc">Choose 4 to 8 columns for portrait Quick Settings. Restart System UI to apply.</string>
+    <string name="pref_portrait_columns_option">%1$d columns</string>
+    <string name="pref_save_failed">Could not save this setting.</string>
+
     <string name="pref_land_8col_title">8-column landscape layout &amp; editor</string>
     <string name="pref_land_8col_desc">Use the 8-column landscape grid with vertical brightness/volume sliders and separate landscape editing.</string>
     <string name="pref_tilebox_8col_title">8-column tile box</string>
@@ -56,5 +61,5 @@
     <string name="pref_reset_confirm">Reset all Tab Quick Panel settings back to defaults?</string>
     <string name="action_reset">Reset</string>
     <string name="pref_compat_title">Compatibility</string>
-    <string name="pref_compat_desc">Designed for Samsung Galaxy Tab running One UI 9.0+ (Android 17) with Compose Quick Settings. Scope: com.android.systemui.</string>
+    <string name="pref_compat_desc">Adapted against the supplied One UI 8.5 SystemUI build. Compatibility with other firmware and ports is not guaranteed. Scope: com.android.systemui.</string>
 </resources>
