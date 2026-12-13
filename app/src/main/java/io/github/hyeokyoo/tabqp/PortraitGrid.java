@@ -735,7 +735,7 @@ final class PortraitGrid {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     new FileInputStream(file), StandardCharsets.UTF_8))) {
                 String line = reader.readLine();
-                return Prefs.clampPortraitColumns(Integer.parseInt(line == null ? "4" : line.trim()));
+                return GridColumns.clamp(Integer.parseInt(line == null ? "4" : line.trim()));
             }
         } catch (Throwable ignored) {
             return 4;
@@ -750,7 +750,7 @@ final class PortraitGrid {
             File file = new File(app.getFilesDir(), LAYOUT_COLUMNS_FILE);
             File temp = new File(app.getFilesDir(), LAYOUT_COLUMNS_FILE + ".tmp");
             try (FileOutputStream out = new FileOutputStream(temp, false)) {
-                out.write(String.valueOf(Prefs.clampPortraitColumns(columns)).getBytes(StandardCharsets.UTF_8));
+                out.write(String.valueOf(GridColumns.clamp(columns)).getBytes(StandardCharsets.UTF_8));
                 out.getFD().sync();
             }
             if (!temp.renameTo(file)) {
