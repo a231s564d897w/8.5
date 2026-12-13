@@ -152,9 +152,10 @@
 
 | 항목 | 요구 사양 |
 | :--- | :--- |
-| **기기** | 삼성 갤럭시 탭 (Galaxy Tab S9 Ultra / `SM-X910` 실기기 검증) |
+| **기기** | upstream 기준 Galaxy Tab S9 Ultra / `SM-X910` 실기기 검증; 이 fork의 One UI 8.5 포트는 제공된 SystemUI 빌드 대상 |
 | **OS** | upstream 기준: Compose 퀵패널이 탑재된 **One UI 9.0+ (Android 17)**; 이 fork는 제공된 **One UI 8.5 / Android 16 SystemUI 빌드**를 기준으로 정적 적용 |
 | **One UI 8.5 상태** | DEX 구조 확인 완료; 빌드 및 기기 런타임 검증은 미완료. 다른 One UI 8.5 빌드는 미검증 |
+| **미지원 OS** | One UI 8.0 및 이전 버전 또는 View 기반 퀵패널 |
 | **Xposed 프레임워크** | LSPosed / Vector (`xposedsharedprefs` 지원, Xposed API 93+) |
 | **적용 스코프** | `com.android.systemui` 전용 |
 | **필수 순정 설정** | 퀵패널 설정에서 **알림 및 빠른 설정창 따로 보기** 활성화 |
