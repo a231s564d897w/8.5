@@ -56,6 +56,9 @@ for forbidden in (
 manifest_path = ROOT / "app/src/main/AndroidManifest.xml"
 manifest = ET.parse(manifest_path).getroot()
 android_ns = "{http://schemas.android.com/apk/res/android}"
+if any(item.attrib.get(android_ns + "name") == "android.permission.INTERNET"
+       for item in manifest.findall("uses-permission")):
+    errors.append("The module must not request android.permission.INTERNET.")
 application = manifest.find("application")
 if application is None:
     errors.append("AndroidManifest.xml has no application element.")
