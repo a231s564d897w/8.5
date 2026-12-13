@@ -41,7 +41,7 @@ JDK 17, Android SDK platform 36, Build Tools 36.0.0 및 Gradle 의존성을 받�
 
 ```bash
 python3 scripts/check_scope.py
-./scripts/build-release.sh
+bash scripts/build-release.sh
 ```
 
 로컬 빌드 스크립트는 시스템 임시 폴더에 PKCS#12 임시 키를 생성하고 빌드가 끝나면 삭제합니다. CI 워크플로도 Release APK 및 SHA-256 체크섬을 14일간 보관합니다.
