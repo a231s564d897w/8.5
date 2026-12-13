@@ -33,7 +33,7 @@ final class SafeMode {
                     try {
                         long timestamp = Long.parseLong(line.trim());
                         if (now >= timestamp && now - timestamp <= WINDOW_MS) {
-                            recent.append(timestamp).append('\\n');
+                            recent.append(timestamp).append('\n');
                             count++;
                         }
                     } catch (NumberFormatException ignored) {
@@ -41,7 +41,7 @@ final class SafeMode {
                 }
             }
 
-            recent.append(now).append('\\n');
+            recent.append(now).append('\n');
             count++;
 
             File parent = marker.getParentFile();
