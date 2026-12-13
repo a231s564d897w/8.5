@@ -11,6 +11,8 @@ import de.robv.android.xposed.XSharedPreferences;
 final class Prefs {
     static final String PKG = "io.github.hyeokyoo.tabqp";
     static final String NAME = "tabqp_prefs";
+    static final String KEY_PORTRAIT_COLUMNS = "portrait_columns";
+    static final int DEFAULT_PORTRAIT_COLUMNS = 4;
 
     /**
      * Every switch. {@code restart}: read once when SystemUI starts, otherwise re-read at every
@@ -95,6 +97,19 @@ final class Prefs {
     static boolean twoColNoti() { return on(Key.TWO_COL_NOTI); }
     static boolean twoColHeaders() { return on(Key.TWO_COL_HEADERS); }
     static boolean landscape8Col() { return on(Key.LANDSCAPE_8COL); }
+
+    /** User-selected portrait Quick Settings width; absent or invalid values keep stock four columns. */
+    static int portraitColumns() {
+        try {
+            return clampPortraitColumns(get().getInt(KEY_PORTRAIT_COLUMNS, DEFAULT_PORTRAIT_COLUMNS));
+        } catch (Throwable t) {
+            return DEFAULT_PORTRAIT_COLUMNS;
+        }
+    }
+
+    static int clampPortraitColumns(int value) {
+        return Math.max(4, Math.min(8, value));
+    }
     static boolean tileBox8Col() { return on(Key.TILE_BOX_8COL); }
     static boolean enlargeUi() { return on(Key.ENLARGE_UI); }
 
