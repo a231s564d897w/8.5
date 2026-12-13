@@ -21,7 +21,8 @@ public class MainHook implements IXposedHookLoadPackage {
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!Stock.SYSTEMUI.equals(lpparam.packageName) || !Stock.SYSTEMUI.equals(lpparam.processName)) return;
         ClassLoader cl = lpparam.classLoader;
-        if (XposedHelpers.findClassIfExists(Stock.PICKER_LARGE, cl) == null) return; // secondary loader
+        // One UI 8.5 may not expose the upstream tablet picker class; the native QS store is the stable gate.
+        if (XposedHelpers.findClassIfExists(Stock.STORE, cl) == null) return;
         if (!INSTALLED.compareAndSet(false, true)) return; // avoid duplicate install across threads
 
         if (!Prefs.enabled()) {
@@ -31,6 +32,10 @@ public class MainHook implements IXposedHookLoadPackage {
         if (Prefs.safeModeGuard() && SafeMode.isCrashLoop(lpparam.appInfo)) return;
         Util.log("loaded in " + lpparam.processName);
         Diag.fakeBlurTier(cl);
+
+        // Portrait width is independent of the existing tablet/landscape feature set.
+        install("PortraitGrid", () -> PortraitGrid.install(cl));
+        install("PortraitResizeLimits", () -> PortraitResizeLimits.install(cl));
 
         boolean land8 = Prefs.landscape8Col();
         install("Picker", () -> Picker.install(cl));
