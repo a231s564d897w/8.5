@@ -1,16 +1,19 @@
-# Samsung binaries / decompiled sources / local RE artifacts / internal notes: never publish
+# Local Samsung binaries, decompilation and reverse-engineering outputs
 apk/
 re/
 tools/
 design/
 HANDOFF.md
-*.apk
-# Gradle / IDE
+
+# Gradle / Android Studio
 .gradle/
-build/
+**/build/
 local.properties
+.idea/
+*.iml
+
+# Private signing material (never commit)
 keystore.properties
 *.jks
 *.keystore
-.idea/
-*.iml
+*.p12
