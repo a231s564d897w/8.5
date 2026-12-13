@@ -149,7 +149,7 @@ Two-pane tablet interface with a real-time interactive preview canvas, **Master 
 
 | Item | Requirement |
 | :--- | :--- |
-| **Device** | Samsung Galaxy Tab (verified on Galaxy Tab S9 Ultra / `SM-X910`) |
+| **Device** | Upstream baseline verified on Galaxy Tab S9 Ultra / `SM-X910`; this fork's One UI 8.5 adaptation targets the supplied SystemUI build |
 | **OS** | Upstream baseline: One UI 9.0+ (Android 17) Compose Quick Settings; this fork is statically adapted against one supplied One UI 8.5 / Android 16 SystemUI build |
 | **Unsupported OS** | One UI 8.0 and earlier or view-based Quick Settings |
 | **One UI 8.5 status** | DEX contracts inspected; Android build and device runtime validation are still pending. Other One UI 8.5 builds are unverified. |
