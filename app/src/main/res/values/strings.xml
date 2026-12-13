@@ -1,65 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tab Quick Panel</string>
-    <string name="module_description">Configurable portrait and landscape Quick Settings grid adaptation for Samsung One UI.</string>
+    <string name="app_name">S10e Quick Settings Grid</string>
+    <string name="module_description">Expand the Samsung Galaxy S10e portrait Quick Settings grid from 4 to 8 columns.</string>
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
 
-    <string name="settings_subtitle">Configurable portrait and landscape Quick Settings layouts</string>
-    <string name="preview_title">Live preview</string>
-    <string name="preview_ratio">Tablet landscape</string>
-
-    <string name="status_active_title">Xposed preferences ready</string>
-    <string name="status_active_desc">Changes marked "Instant" apply on the next panel pull. Items marked "Restart" require restarting SystemUI.</string>
-    <string name="status_inactive_title">Module not active in LSPosed / Vector</string>
-    <string name="status_inactive_desc">Enable this module for System UI in your Xposed manager, then reopen settings so System UI can read your preferences.</string>
-    <string name="restart_needed_banner">Restart System UI to apply pending changes.</string>
-
-    <string name="master_switch_on">Enabled</string>
-    <string name="master_switch_off">Disabled (Stock System UI)</string>
+    <string name="settings_subtitle">Samsung Galaxy S10e · One UI 8.5 · Android 16</string>
+    <string name="pref_portrait_columns_title">Portrait Quick Settings columns</string>
+    <string name="pref_portrait_columns_desc">Choose the grid width used by Samsung's Quick Settings editor. The stock width is 4 columns; expanded widths range from 5 to 8.</string>
+    <string name="selected_columns">%1$d columns selected</string>
+    <string name="action_reset_columns">Reset to stock 4 columns</string>
     <string name="action_restart_systemui">Restart System UI</string>
-    <string name="restart_confirm_title">Restart System UI</string>
-    <string name="restart_confirm_msg">Restart System UI now to apply changes? The screen will briefly blink and return to the lock screen.</string>
-    <string name="action_restart_now">Restart</string>
-    <string name="toast_restarting_systemui">Restarting System UI…</string>
-    <string name="toast_restart_failed">Root (su) permission denied or unavailable. Grant root access to Tab Quick Panel in KernelSU/Magisk.</string>
-
-    <string name="badge_live">Instant</string>
-    <string name="badge_restart">Restart</string>
-
-    <string name="sec_layout">Layout &amp; Blur</string>
-    <string name="pref_dual_shade_title">Dual shade</string>
-    <string name="pref_dual_shade_desc">Show notifications on the left and quick settings on the right together from any pull-down side.</string>
-    <string name="pref_full_blur_title">Full-screen background blur</string>
-    <string name="pref_full_blur_desc">Blur the entire screen behind both cards. Turn off to blur only the notification and quick panel cards.</string>
-
-    <string name="sec_notifications">Notification Panel</string>
-    <string name="pref_two_col_title">Two-column notifications</string>
-    <string name="pref_two_col_desc">Left: live activities, highlights, conversations, alerts. Right: ongoing and silent. Falls back to one column when narrow or single-sided.</string>
-    <string name="pref_two_col_headers_title">Show column category titles</string>
-    <string name="pref_two_col_headers_desc">Display subtle labels above the left and right notification columns.</string>
-
-    <string name="sec_quick_panel">Quick Panel</string>
-    <string name="pref_portrait_columns_title">Portrait grid columns</string>
-    <string name="pref_portrait_columns_desc">Choose 4 to 8 columns for portrait Quick Settings. Restart System UI to apply.</string>
-    <string name="pref_portrait_columns_option">%1$d columns</string>
-    <string name="pref_save_failed">Could not save this setting.</string>
-
-    <string name="pref_land_8col_title">8-column landscape layout &amp; editor</string>
-    <string name="pref_land_8col_desc">Use the 8-column landscape grid with vertical brightness/volume sliders and separate landscape editing.</string>
-    <string name="pref_tilebox_8col_title">8-column tile box</string>
-    <string name="pref_tilebox_8col_desc">Display 8 tiles per row inside the tile box instead of 10 for larger touch targets.</string>
-    <string name="pref_enlarge_ui_title">Enlarge header buttons &amp; round tiles</string>
-    <string name="pref_enlarge_ui_desc">Scale header action buttons by 1.3x and landscape round tiles by 1.2x for large tablet screens.</string>
-
-    <string name="sec_safety">Reliability &amp; Info</string>
-    <string name="pref_safe_mode_title">Crash-loop safe mode</string>
-    <string name="pref_safe_mode_desc">Automatically skip hooks if System UI restarts 4+ times within 30 seconds after an OS update.</string>
-    <string name="pref_reset_title">Reset to defaults</string>
-    <string name="pref_reset_desc">Restore all module preferences to their default values.</string>
-    <string name="pref_reset_confirm">Reset all Tab Quick Panel settings back to defaults?</string>
-    <string name="action_reset">Reset</string>
-    <string name="pref_compat_title">Compatibility</string>
-    <string name="pref_compat_desc">Adapted against the supplied One UI 8.5 SystemUI build. Compatibility with other firmware and ports is not guaranteed. Scope: com.android.systemui.</string>
+    <string name="restart_pending">The new grid width is saved. Restart System UI to apply it.</string>
+    <string name="preferences_ready">LSPosed / Vector shared preferences are available.</string>
+    <string name="preferences_unavailable">Shared preferences are unavailable. Check that this module is enabled and scoped to System UI.</string>
+    <string name="pref_saved">Grid width saved.</string>
+    <string name="pref_save_failed">Could not save the grid width.</string>
+    <string name="scope_note">This module changes only the portrait Quick Settings grid and tile resize limits. Samsung continues to manage tile ordering, edit transactions, saving, and rollback. Target: the supplied S10e One UI 8.5 SystemUI build. Other firmware is unverified.</string>
+    <string name="restart_confirm_title">Restart System UI?</string>
+    <string name="restart_confirm_msg">System UI will briefly close and restart. The screen may return to the lock screen.</string>
+    <string name="action_restart_now">Restart now</string>
+    <string name="toast_restarting_systemui">Requesting System UI restart…</string>
+    <string name="toast_restart_requested">System UI restart requested.</string>
+    <string name="toast_restart_failed">Could not restart System UI. Check root access for this app.</string>
 </resources>
