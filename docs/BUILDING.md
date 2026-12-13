@@ -14,7 +14,7 @@ From the repository root:
 
 ```bash
 python3 scripts/check_scope.py
-./scripts/build-release.sh
+bash scripts/build-release.sh
 ```
 
 The script creates a random PKCS#12 signing key in a private temporary directory, uses it only for `assembleRelease`, verifies the resulting APK signature, prints the APK SHA-256 checksum, and deletes the temporary key on exit. The APK remains at:
