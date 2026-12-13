@@ -41,7 +41,7 @@ Requirements: JDK 17, Android SDK platform 36, Build Tools 36.0.0, and network a
 
 ```bash
 python3 scripts/check_scope.py
-./scripts/build-release.sh
+bash scripts/build-release.sh
 ```
 
 The local script generates a temporary PKCS#12 signing key under the system temporary directory and deletes it when the build finishes. The CI workflow runs the same release build and uploads the APK and SHA-256 checksum for 14 days.
