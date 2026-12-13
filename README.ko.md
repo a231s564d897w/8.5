@@ -4,14 +4,14 @@
 
 # Tab Quick Panel
 
-**One UI 9+ 갤럭시 탭용 대화면 듀얼 셰이드 · 8열 퀵패널 Xposed 모듈**
+**One UI 퀵패널 포트 · 세로 4~8열 선택 및 가로 8열 독립 레이아웃 Xposed 모듈**
 
 [English](README.md) · **한국어**
 
 <p>
-  <a href="https://github.com/hyeok-yoo/oneui-tab-quickpanel"><img src="https://img.shields.io/badge/One%20UI-9.0%2B%20(Android%2017)-1428A0?style=for-the-badge&logo=samsung&logoColor=white" alt="One UI 9.0+" /></a>
+  <a href="https://github.com/hyeok-yoo/oneui-tab-quickpanel"><img src="https://img.shields.io/badge/One%20UI-8.5%20adaptation-1428A0?style=for-the-badge&logo=samsung&logoColor=white" alt="One UI 9.0+" /></a>
   <a href="https://github.com/hyeok-yoo/oneui-tab-quickpanel"><img src="https://img.shields.io/badge/Xposed-LSPosed%20%2F%20Vector-387AFF?style=for-the-badge&logo=android&logoColor=white" alt="LSPosed / Vector" /></a>
-  <a href="https://github.com/hyeok-yoo/oneui-tab-quickpanel/releases"><img src="https://img.shields.io/badge/Release-v0.2.0-0EA5E9?style=for-the-badge" alt="Release v0.2.0" /></a>
+  <a href="https://github.com/hyeok-yoo/oneui-tab-quickpanel/releases"><img src="https://img.shields.io/badge/Release-v0.3.11--8.5-0EA5E9?style=for-the-badge" alt="Release v0.2.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="License GPL-3.0" /></a>
 </p>
 
@@ -37,7 +37,7 @@
 
 ---
 
-**Tab Quick Panel**은 **One UI 9.0+ (Android 17) 탑재 삼성 갤럭시 탭**의 퀵패널과 알림창을 대화면에 맞게 재구성하는 Xposed 모듈입니다. 어느 쪽에서 내려도 **왼쪽 가로 2열 알림창**과 **오른쪽 8열 퀵패널**을 동시에 표시하며, 순정 One UI 블러·이중 그림자·굿락 QuickStar·세로 밝기/볼륨 슬라이더를 그대로 유지합니다.
+**이 fork**는 Tab Quick Panel의 듀얼 셰이드, 알림, 블러 및 가로 레이아웃 기능을 유지하면서 **세로 퀵패널 4~8열 선택 기능**을 추가합니다. One UI 8.5 변경 사항은 제공된 단일 One UI 8.5 / Android 16 SystemUI 빌드를 기준으로 적용했으며, 모든 One UI 8.5 펌웨어와 포트에 대한 호환성을 의미하지는 않습니다.
 
 ---
 
@@ -86,21 +86,21 @@
 
 ## 가로 · 세로 화면 구분
 
-**가로 퀵패널과 세로 퀵패널 배치는 완전히 분리되어 독립 저장됩니다.**
+**가로 퀵패널과 세로 퀵패널 배치는 독립적으로 관리됩니다.**
 
-삼성 순정 가로 별도 편집을 활성화해 **가로 8열 배치(`gridTiles_LANDSCAPE`)**와 **세로 4열 배치(`gridTiles_PORTRAIT`)**를 각각 따로 편집할 수 있습니다. 가로 8열을 자유롭게 꾸며도 세로 화면 배치가 흐트러지지 않으며, 모듈을 끄면 원래 순정 세로 배치가 그대로 복원됩니다.
+삼성 순정 가로 별도 편집을 활성화해 **가로 8열 배치(`gridTiles_LANDSCAPE`)**를 유지하고, 세로 화면은 순정 기본값인 **4열부터 최대 8열까지** 선택할 수 있습니다. 가로 배치가 세로 선택값에 의해 변경되지 않도록 별도 경로를 유지합니다.
 
 | 항목 | 가로 화면 | 세로 화면 |
 | :--- | :--- | :--- |
 | **듀얼 셰이드 (좌·우 동시)** | 지원 (좌·우 50 : 50 동일 폭) | 지원 (오른쪽 순정 4열 퀵패널 + 왼쪽 나머지 폭 전체 알림 카드) |
-| **퀵패널 그리드** | **8열** (별도 편집·독립 저장) | **순정 4열** (별도 편집·독립 저장) |
+| **퀵패널 그리드** | **8열** (별도 편집·독립 저장) | **4~8열 선택** (기본 4열) |
 | **알림 열 구성** | **2열** (한쪽 열만 있을 때 자동 1열) | 알림 카드 전체 폭 **1열** |
-| **타일 박스 · 원형 타일 확대** | 한 줄 8칸 + 원형 타일 `1.2x` 확대 | 순정 4열 비율 유지 |
+| **타일 박스 · 원형 타일 확대** | 한 줄 8칸 + 원형 타일 `1.2x` 확대 | 선택한 세로 열 너비 적용 |
 | **전체 블러 · 마스터 스위치** | 가로·세로 공통 적용 | 가로·세로 공통 적용 |
 
 ### 세로 화면 — 듀얼 셰이드
 
-세로 화면에서도 오른쪽은 순정 4열 퀵패널 폭을 유지하고, 왼쪽 남은 영역 전체를 대칭 여백의 알림 카드로 채워 동시에 표시합니다.
+세로 화면에서는 설정에서 선택한 4~8열 퀵패널과 왼쪽 알림 카드를 함께 표시합니다.
 
 <p align="center">
   <img src="docs/images/ko/after-portrait-light.png" alt="듀얼 셰이드 세로 화면" width="640" />
@@ -133,9 +133,13 @@
     - **오른쪽 열:** 진행 중, 무음 알림
   - 화면 폭이 좁거나 한쪽 열에만 알림이 있을 때는 자동으로 1열로 전환됩니다.
   - 열 상단 카테고리 제목 표시 옵션을 제공합니다(기본 꺼짐).
+- **세로 4~8열 퀵패널**
+  - 기본값은 순정 4열이며 설정 앱에서 4, 5, 6, 7, 8열 중 하나를 선택할 수 있습니다.
+  - 그리드 렌더러뿐 아니라 편집 포커스, Samsung GridStore 경계 및 재정렬 경로에도 선택 너비를 전달합니다.
+  - 타일 크기 제한과 검증도 선택한 너비에 맞춰 확장하며, 실제 편집 저장은 삼성의 기존 편집 파이프라인을 유지합니다.
 - **가로 8열 퀵패널 및 별도 편집 (WYSIWYG)**
   - 순정의 좁은 4열 팝오버를 대화면에 맞는 **8열 가로 그리드**로 확장하며, 순정 세로 밝기·볼륨 슬라이더 크기를 그대로 유지합니다.
-  - 삼성 순정 가로 별도 편집을 활성화해 가로(8열)와 세로(4열) 배치를 완전히 독립 관리합니다.
+  - 삼성 순정 가로 별도 편집을 활성화해 가로(8열)와 세로(4~8열) 배치를 독립 관리합니다.
   - 타일 박스를 한 줄 10칸에서 8칸으로 넓히고, 상단 헤더 버튼(`1.3x`)과 가로 원형 타일(`1.2x`)을 키워 터치 편의성을 높였습니다.
   - 순정 Compose `SpannableGrid` 높이 계산 버그로 세로 슬라이더 하단이 잘리는 문제를 수정했습니다.
 - **크래시 루프 자동 보호 (세이프 모드)**
@@ -149,8 +153,8 @@
 | 항목 | 요구 사양 |
 | :--- | :--- |
 | **기기** | 삼성 갤럭시 탭 (Galaxy Tab S9 Ultra / `SM-X910` 실기기 검증) |
-| **OS** | Compose 퀵패널이 탑재된 **One UI 9.0+ (Android 17)** |
-| **미지원 OS** | One UI 8.0 / 8.5 이하 (View 기반 퀵패널) |
+| **OS** | upstream 기준: Compose 퀵패널이 탑재된 **One UI 9.0+ (Android 17)**; 이 fork는 제공된 **One UI 8.5 / Android 16 SystemUI 빌드**를 기준으로 정적 적용 |
+| **One UI 8.5 상태** | DEX 구조 확인 완료; 빌드 및 기기 런타임 검증은 미완료. 다른 One UI 8.5 빌드는 미검증 |
 | **Xposed 프레임워크** | LSPosed / Vector (`xposedsharedprefs` 지원, Xposed API 93+) |
 | **적용 스코프** | `com.android.systemui` 전용 |
 | **필수 순정 설정** | 퀵패널 설정에서 **알림 및 빠른 설정창 따로 보기** 활성화 |
