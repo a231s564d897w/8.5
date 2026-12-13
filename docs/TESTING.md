@@ -1,68 +1,84 @@
-# Release APK and device test procedure
+# S10e portrait Quick Settings device test procedure
 
-## What the GitHub Actions workflow checks
+## Test target
 
-The **Android Release APK** workflow runs on pushes to **main** and can also be started manually from the Actions tab. It refuses to run from another branch.
+Samsung Galaxy S10e SM-G970F Exynos, ApricityROM One UI 8.5 Beta v2.0, Android 16, with the target SystemUI build used for the DEX inspection.
 
-It performs a release-only build:
+This module is scoped only to `com.android.systemui`. It changes the portrait Quick Settings grid and resize limits; Samsung still owns editing, tile ordering, persistence, and rollback.
 
-- **testReleaseUnitTest**
-- **assembleRelease**
+## Before installing
 
-It then inspects the produced APK for:
+1. Build/install the latest **release** artifact from the **main** workflow.
+2. Enable S10e Quick Settings Grid in LSPosed or Vector and confirm only `com.android.systemui` is in scope.
+3. Open the module settings and confirm shared preferences are available.
+4. Start at the default four columns and note the existing tile arrangement.
 
-- Application ID **io.github.hyeokyoo.tabqp**.
-- Release variant output with **debuggable=false**.
-- Minimum SDK 34.
-- Xposed module metadata and the **xposedsharedprefs** declaration.
-- **assets/xposed_init** pointing to **io.github.hyeokyoo.tabqp.MainHook**.
-- The **MainHook**, **PortraitGrid**, and **PortraitResizeLimits** classes in DEX.
-- A valid APK signature whose certificate matches the temporary key created for that run.
+CI signing keys are intentionally ephemeral. Every workflow run has a different signer, so remove the installed app before installing the next run's APK. This deletes the module preferences; enable the module/scope again and reselect the desired width.
 
-The workflow uploads only the release APK and its SHA-256 checksum. The artifact is retained for 14 days.
+## Test each grid width
 
-## Signing model and install implications
+Test **4, 5, 6, 7, and 8 columns separately**. For each setting:
 
-Each workflow run creates a new random PKCS#12 signing key under the GitHub runner's temporary directory. The key is used only for that build step and is deleted when the step exits. It is not a repository file, GitHub secret, cache entry, or uploaded artifact.
+1. Select the width in the module app and confirm the saved-width message.
+2. Restart System UI from the module app.
+3. Open Quick Settings and confirm the rendered portrait grid has the selected number of columns.
+4. Enter Samsung's native edit mode.
+5. Move tiles horizontally, vertically, across rows, and into the rightmost available column.
+6. Add an available tile and remove a tile; confirm Samsung's native controls still work.
+7. Exit edit mode, reopen it, and confirm the new arrangement remains.
+8. Close and reopen Quick Settings.
+9. Restart System UI and verify the arrangement and selected width remain.
 
-**Every run has a different signing identity.** Android will not accept a new APK as an in-place update when its signing certificate differs from the installed package. To install an artifact from a later workflow run, uninstall the existing **io.github.hyeokyoo.tabqp** package first, then install the new APK. Uninstalling removes the module app's local data and preferences. Recheck the module's enabled state and **com.android.systemui** scope in LSPosed or Vector after reinstalling.
+At 4 columns, stock behavior should remain unchanged. At widths 5–8, tile geometry must remain inside the selected bounds without overlap or tiles disappearing.
 
-A debug APK and release APK use the same application ID, so they cannot normally be installed side-by-side. They can update one another only when signed with the same certificate. The CI release APK is deliberately not signed with a persistent certificate, so treat each build as a clean test install.
+## Resize tests
 
-For repeated upgrades without uninstalling, a stable private signing key would be required. That is intentionally not used by this workflow because the requested policy is temporary signing material only.
+For each width where supported, test:
 
-## Physical-device validation
+- Ordinary one-cell tiles.
+- BarWithTile controls such as brightness / volume-related controls where the build exposes resize handles.
+- Media Player.
+- Multi-SIM, if present.
 
-GitHub Actions can compile and inspect the package, but it cannot prove that the hooks work against the Samsung SystemUI build on the S10e. Complete these checks on the target phone after installing the release APK:
+Observe the resize affordance, drag to the maximum supported width, release the handle, exit edit mode, re-enter edit mode, and confirm the final span persisted. Then close/reopen Quick Settings and restart System UI to verify it remains stored.
 
-1. Confirm Vector/LSPosed has the module enabled and **com.android.systemui** in its scope. Open the module settings and verify that Xposed shared preferences are available.
-2. Restart System UI using the normal module control/recovery procedure.
-3. Confirm the fresh Vector/LSPosed log shows **MainHook** loaded into **com.android.systemui** and the expected portrait and landscape hooks installed.
-4. Set portrait width to 4, then test 5, 6, 7, and 8 separately. Restart System UI where the setting indicates it is required.
-5. In each width, test moving tiles across rows and into the far-right columns, adding and removing tiles, and exiting/re-entering edit mode.
-6. Resize ordinary tiles, Media Player, and Multi-SIM where available. Confirm the final geometry is retained after leaving edit mode.
-7. Close and reopen Quick Settings, restart System UI, and verify that tile positions and widths persist.
-8. Rotate to landscape and confirm its separate 8-column layout remains independent. Return to portrait and verify the selected portrait width and arrangement remain intact.
-9. Test a rejected drop and confirm Samsung's native rollback restores the original arrangement without leaving the grid in a damaged state.
+A resize target rectangle changing during a drag is not proof that Samsung committed the final span. The commit and persistence path must also be observed.
 
-Do not treat a hook-installation message alone as a functional pass. The actual edit, resize, save, reopen, and restart paths must work.
+## Native rollback test
 
-## Vector / LSPosed log checks
+Attempt a drop that Samsung rejects (for example, a placement that violates the stock layout rules). Confirm Samsung restores the original layout and that the grid remains editable afterward. This module deliberately does not install a competing rollback hook.
 
-The previous supplied Vector export showed the module loading and several hooks installing, but also contained repeated messages of this form:
+## Landscape check
 
-    TabQP: portrait reorder grid-size sync skipped: java.lang.NullPointerException
+Landscape is out of scope. Confirm the module does not install portrait-grid hooks while SystemUI is in landscape, and that Samsung's stock landscape panel is not modified by this module.
 
-That export contained 96 occurrences. The current **main** source corrects the previously identified delegate-field mismatch and static-method receiver assumption, but the installed APK from that log session was not available for a byte-for-byte comparison. Therefore the old log does not establish whether the newest source fixes the runtime behavior.
+## Vector / LSPosed diagnostics
 
-After installing a fresh CI artifact, export a new Vector log and check:
+Export a fresh module log after the functional tests. Verify:
 
-- The module is loaded in **com.android.systemui**.
-- There are no new portrait reorder grid-size synchronization **NullPointerException** messages.
-- There are no **NoSuchMethodError**, **NoSuchFieldError**, **ClassNotFoundException**, **VerifyError**, or other **LinkageError** messages from TabQP hooks.
-- There are no TabQP-caused **FATAL EXCEPTION** entries or repeated unexpected System UI restarts.
-- Reorder, resize, and native rollback messages correspond to the action being tested.
+- The module loads in the main `com.android.systemui` process.
+- Both `PortraitGrid` and `PortraitResizeLimits` hooks install.
+- No new `portrait reorder grid-size sync skipped: NullPointerException` messages appear.
+- No TabQP-caused `NoSuchMethodError`, `NoSuchFieldError`, `ClassNotFoundException`, `VerifyError`, or `LinkageError` appears.
+- No TabQP-caused `FATAL EXCEPTION` or unexpected SystemUI restart loop appears.
+- Samsung's native reorder and resize commit messages correspond to the actions tested.
+- The removed `Picker`, `PanelBlur`, and `TwoColumn` hook errors are absent because those classes are no longer part of the focused module.
 
-A System UI process restart by itself is not proof of a crash; distinguish an intentional restart from a fatal exception and crash loop. Also distinguish unrelated Android/One UI service errors from exceptions whose stack trace points into TabQP or a hooked Samsung call path.
+Do not count unrelated Samsung service warnings as module failures unless the error is associated with a TabQP hook stack trace or the affected call path. An intentional SystemUI restart is not itself a crash.
 
-Upload the fresh Vector export together with the CI run's commit SHA and APK checksum when reviewing a failure. Redact personal identifiers before sharing logs.
+## Current baseline from the December 14, 2026 export
+
+The newer PID 31551 session no longer showed the old portrait grid-size synchronization NPE. Five-column GridStore synchronization and Samsung native tile drop/reorder activity appeared. Resize gestures reached five-column target spans, but no `portrait resize commit stored` diagnostic appeared. Therefore full resize commit/persistence and widths 6–8 remain unverified.
+
+## Result recording
+
+For each test run, record:
+
+- Git commit SHA and CI run ID.
+- APK SHA-256 checksum.
+- Selected width.
+- Operation tested (move, add/remove, resize, rollback, reopen, reboot).
+- Expected result and observed result.
+- Relevant Vector / LSPosed log excerpt.
+
+Redact personal identifiers before sharing logs. Do not label the feature fully fixed until the grid, resize, and persistence tests pass on the S10e.
