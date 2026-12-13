@@ -146,7 +146,7 @@ jobs:
 
           "$APKANALYZER" dex packages --defined-only "$APK" \
             > "${RUNNER_TEMP}/dex-packages.txt"
-          for required_class in MainHook PortraitGrid PortraitResizeLimits; do
+          for required_class in MainHook PortraitGrid PortraitResizeLimits GridColumns SettingsActivity; do
             if ! grep -Fq "$required_class" "${RUNNER_TEMP}/dex-packages.txt"; then
               echo "::error::Required module class is missing from the APK: $required_class"
               exit 1
