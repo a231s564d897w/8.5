@@ -19,6 +19,8 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -57,6 +59,8 @@ public final class SettingsActivity extends Activity {
     private TextView masterLabel;
     private Switch masterSwitch;
     private final Map<Key, SwitchRow> rows = new EnumMap<>(Key.class);
+    private View portraitColumnPickerRow;
+    private final RadioButton[] portraitColumnChoices = new RadioButton[5];
 
     private boolean isNight;
     private int cBg, cCard, cCardStroke, cDivider, cTextPrimary, cTextSecondary, cAccent;
@@ -427,6 +431,8 @@ public final class SettingsActivity extends Activity {
         parent.addView(spacer(18));
 
         LinearLayout quickPanel = addSection(parent, R.string.sec_quick_panel);
+        addPortraitColumnPicker(quickPanel);
+        quickPanel.addView(divider());
         addSwitchRow(quickPanel, Key.LANDSCAPE_8COL, R.string.pref_land_8col_title, R.string.pref_land_8col_desc);
         quickPanel.addView(divider());
         addSwitchRow(quickPanel, Key.TILE_BOX_8COL, R.string.pref_tilebox_8col_title, R.string.pref_tilebox_8col_desc);
@@ -506,6 +512,52 @@ public final class SettingsActivity extends Activity {
         rows.put(key, new SwitchRow(row, sw));
     }
 
+    /** User-selectable 4..8-column portrait Quick Settings grid. */
+    private void addPortraitColumnPicker(LinearLayout card) {
+        LinearLayout row = vbox();
+        row.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        TextView title = text(R.string.pref_portrait_columns_title, cTextPrimary, 15.5f, 500);
+        TextView summary = text(R.string.pref_portrait_columns_desc, cTextSecondary, 12.5f, 400);
+        summary.setLineSpacing(dp(2), 1f);
+        summary.setPadding(0, dp(3), 0, dp(10));
+        row.addView(title);
+        row.addView(summary);
+
+        // Single-choice semantics, native checked state, explicit accessible labels and 48dp targets.
+        RadioGroup choices = new RadioGroup(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER_VERTICAL);
+        for (int columns = 4; columns <= 8; columns++) {
+            final int value = columns;
+            RadioButton choice = new RadioButton(this);
+            choice.setButtonDrawable(null);
+            choice.setText(String.valueOf(columns));
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            choice.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            choice.setGravity(Gravity.CENTER);
+            choice.setMinHeight(dp(48));
+            choice.setContentDescription(getString(R.string.pref_portrait_columns_option, columns));
+            choice.setOnClickListener(v -> {
+                if (portraitColumnPickerRow == null || !portraitColumnPickerRow.isEnabled()) return;
+                if (!prefs.edit().putInt(Prefs.KEY_PORTRAIT_COLUMNS, value).commit()) {
+                    Toast.makeText(this, R.string.pref_save_failed, Toast.LENGTH_SHORT).show();
+                    syncUiState();
+                    return;
+                }
+                pendingRestart = true;
+                syncUiState();
+            });
+            portraitColumnChoices[columns - 4] = choice;
+            RadioGroup.LayoutParams lp = new RadioGroup.LayoutParams(0, WRAP, 1f);
+            if (columns > 4) lp.leftMargin = dp(6);
+            choices.addView(choice, lp);
+        }
+        row.addView(choices, new LinearLayout.LayoutParams(MATCH, WRAP));
+        portraitColumnPickerRow = row;
+        card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
     /** A title + summary row: an action when {@code onClick} is set, plain information otherwise. */
     private void addTextRow(LinearLayout card, int titleRes, int summaryRes, Runnable onClick) {
         boolean action = onClick != null;
@@ -550,6 +602,24 @@ public final class SettingsActivity extends Activity {
             boolean available = isAvailable(e.getKey());
             row.container.setEnabled(available);
             row.container.setAlpha(available ? 1f : 0.42f);
+        }
+        boolean columnsEnabled = enabled;
+        if (portraitColumnPickerRow != null) {
+            portraitColumnPickerRow.setEnabled(columnsEnabled);
+            portraitColumnPickerRow.setAlpha(columnsEnabled ? 1f : 0.42f);
+        }
+        int selectedColumns = Prefs.clampPortraitColumns(
+                prefs.getInt(Prefs.KEY_PORTRAIT_COLUMNS, Prefs.DEFAULT_PORTRAIT_COLUMNS));
+        for (int i = 0; i < portraitColumnChoices.length; i++) {
+            RadioButton choice = portraitColumnChoices[i];
+            if (choice == null) continue;
+            boolean selected = (i + 4) == selectedColumns;
+            choice.setChecked(selected);
+            choice.setEnabled(columnsEnabled);
+            choice.setTextColor(selected && columnsEnabled ? Color.WHITE : cTextPrimary);
+            choice.setBackground(pillDrawable(
+                    selected && columnsEnabled ? cAccent : (isNight ? 0xFF29292F : 0xFFF0F0F4), 12));
+            choice.setAlpha(columnsEnabled ? 1f : 0.65f);
         }
         preview.updateState(
                 enabled && isOn(Key.DUAL_SHADE),
@@ -603,6 +673,7 @@ public final class SettingsActivity extends Activity {
                 .setPositiveButton(R.string.action_reset, (d, w) -> {
                     SharedPreferences.Editor editor = prefs.edit();
                     for (Key k : Key.values()) editor.putBoolean(k.key, k.def);
+                    editor.putInt(Prefs.KEY_PORTRAIT_COLUMNS, Prefs.DEFAULT_PORTRAIT_COLUMNS);
                     editor.commit();
                     pendingRestart = true;
                     syncUiState();
