@@ -32,6 +32,7 @@ public final class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private boolean preferencesAvailable;
     private boolean pendingRestart;
+    private boolean refreshingColumns;
     private TextView status;
     private TextView selectedSummary;
     private RadioGroup columnsGroup;
@@ -172,6 +173,7 @@ public final class SettingsActivity extends Activity {
         page.addView(selectedSummary, summaryParams);
 
         columnsGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            if (refreshingColumns) return;
             View checked = group.findViewById(checkedId);
             if (checked == null || !(checked.getTag() instanceof Integer)) return;
             saveColumns((Integer) checked.getTag());
@@ -202,6 +204,7 @@ public final class SettingsActivity extends Activity {
     private void refreshScreen() {
         int selected = currentColumns();
         if (columnsGroup != null) {
+            refreshingColumns = true;
             for (int i = 0; i < columnsGroup.getChildCount(); i++) {
                 View child = columnsGroup.getChildAt(i);
                 if (child instanceof RadioButton && ((Integer) child.getTag()) == selected) {
@@ -209,6 +212,7 @@ public final class SettingsActivity extends Activity {
                     break;
                 }
             }
+            refreshingColumns = false;
         }
         if (selectedSummary != null) {
             selectedSummary.setText(getString(R.string.selected_columns, selected));
