@@ -7,63 +7,47 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * Entry point for the One UI tablet dual-shade & 8-column quick panel module. Only decides
- * which features to install; each feature lives in its own class and fails on its own.
+ * S10e / One UI 8.5 entry point.
+ *
+ * The module deliberately changes only the portrait Quick Settings grid and its resize limits.
+ * Samsung remains responsible for tile ordering, edit transactions, persistence, and rollback.
  */
-public class MainHook implements IXposedHookLoadPackage {
+public final class MainHook implements IXposedHookLoadPackage {
     private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
 
-    private interface Feature {
+    private interface Installer {
         void install() throws Throwable;
     }
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!Stock.SYSTEMUI.equals(lpparam.packageName) || !Stock.SYSTEMUI.equals(lpparam.processName)) return;
-        ClassLoader cl = lpparam.classLoader;
-        // One UI 8.5 may not expose the upstream tablet picker class; the native QS store is the stable gate.
-        if (XposedHelpers.findClassIfExists(Stock.STORE, cl) == null) return;
-        if (!INSTALLED.compareAndSet(false, true)) return; // avoid duplicate install across threads
-
-        if (!Prefs.enabled()) {
-            Util.log("disabled by master switch; keeping stock SystemUI");
+        if (!Stock.SYSTEMUI.equals(lpparam.packageName)
+                || !Stock.SYSTEMUI.equals(lpparam.processName)) {
             return;
         }
-        if (Prefs.safeModeGuard() && SafeMode.isCrashLoop(lpparam.appInfo)) return;
-        Util.log("loaded in " + lpparam.processName);
-        Diag.fakeBlurTier(cl);
 
-        // Portrait width is independent of the existing tablet/landscape feature set.
-        install("PortraitGrid", () -> PortraitGrid.install(cl));
-        install("PortraitResizeLimits", () -> PortraitResizeLimits.install(cl));
+        if (!INSTALLED.compareAndSet(false, true)) return;
 
-        boolean land8 = Prefs.landscape8Col();
-        install("Picker", () -> Picker.install(cl));
-        if (land8) {
-            install("LandscapeGrid layout", () -> LandscapeGrid.installLayout(cl));
-            install("LandscapeGrid edit", () -> LandscapeGrid.installEdit(cl));
+        if (SafeMode.isCrashLoop(lpparam.appInfo)) return;
+
+        ClassLoader classLoader = lpparam.classLoader;
+        if (XposedHelpers.findClassIfExists(Stock.STORE, classLoader) == null) {
+            Util.log("unsupported SystemUI build: missing " + Stock.STORE
+                    + "; no Quick Settings hooks installed");
+            return;
         }
-        install("DualShade", () -> DualShade.install(cl));
-        install("PanelBlur", () -> PanelBlur.install(cl));
-        install("NotiCard", () -> NotiCard.install(cl));
-        if (Prefs.enlargeUi()) install("UiScale", () -> UiScale.install(cl));
-        install("TwoColumn", () -> TwoColumn.install(cl));
-        if (land8) {
-            if (lpparam.appInfo != null) {
-                DefaultLandscape.repairStockLandscape(lpparam.appInfo.sourceDir,
-                        lpparam.appInfo.deviceProtectedDataDir);
-            }
-            install("DefaultLandscape", () -> DefaultLandscape.install(cl));
-            install("LandscapeArranger", () -> LandscapeArranger.install(cl));
-            install("GridHeightFix", () -> GridHeightFix.install(cl));
-        }
+
+        Util.log("S10e portrait Quick Settings module loaded");
+
+        install("PortraitGrid", () -> PortraitGrid.install(classLoader));
+        install("PortraitResizeLimits", () -> PortraitResizeLimits.install(classLoader));
     }
 
-    private static void install(String name, Feature feature) {
+    private static void install(String name, Installer installer) {
         try {
-            feature.install();
-        } catch (Throwable t) {
-            Util.log(name + " failed: " + t);
+            installer.install();
+        } catch (Throwable error) {
+            Util.log(name + " failed: " + error);
         }
     }
 }
