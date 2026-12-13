@@ -170,8 +170,8 @@ final class LandscapeArranger {
         List<Object> out = new ArrayList<>();
         for (LandscapeLayout.Placed p : placed) out.add(moved(p.item.ref, p));
 
-        XposedHelpers.setObjectField(store, "lastArrangeSourcePortrait", src);
-        XposedHelpers.setObjectField(store, "lastArrangeResult", out);
+        // One UI 8.5 has no lastArrangeSourcePortrait / lastArrangeResult cache fields.
+        // The StateFlows below are the target build's actual landscape arrangement state.
         XposedHelpers.callMethod(XposedHelpers.getObjectField(store, "_arrangementForLandscapeFailed"),
                 "setValue", out.size() != src.size());
         XposedHelpers.callMethod(XposedHelpers.getObjectField(store, "_portraitArrangementPanelItems"),
