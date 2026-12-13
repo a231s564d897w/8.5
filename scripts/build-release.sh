@@ -23,7 +23,10 @@ TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/s10e-qs-grid-release.XXXXXX")"
 cleanup() {
     rm -rf "$TEMP_DIR"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 KEYSTORE="$TEMP_DIR/release-temporary.p12"
 KEY_ALIAS="s10e-qs-grid-temporary"
@@ -53,7 +56,25 @@ chmod +x ./gradlew
 
 APK="app/build/outputs/apk/release/app-release.apk"
 test -s "$APK"
-"$APKSIGNER" verify --verbose --print-certs "$APK"
+"$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$TEMP_DIR/apk-signature.txt"
+
+EXPECTED_CERT_SHA="$(
+    keytool -exportcert \
+        -storetype PKCS12 \
+        -keystore "$KEYSTORE" \
+        -storepass "$STORE_PASSWORD" \
+        -alias "$KEY_ALIAS" \
+        | sha256sum | awk '{print tolower($1)}'
+)"
+ACTUAL_CERT_SHA="$(
+    sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$TEMP_DIR/apk-signature.txt" \
+        | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]'
+)"
+if [[ -z "$ACTUAL_CERT_SHA" || "$ACTUAL_CERT_SHA" != "$EXPECTED_CERT_SHA" ]]; then
+    echo "APK signer does not match the temporary key generated for this build." >&2
+    exit 1
+fi
+
 sha256sum "$APK"
 
 echo
