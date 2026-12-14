@@ -2,135 +2,93 @@
 
 ## Test target
 
-Samsung Galaxy S10e SM-G970F Exynos, ApricityROM One UI 8.5 Beta v2.0, Android 16, with the target SystemUI build used for the DEX inspection.
+Samsung Galaxy S10e SM-G970F Exynos, ApricityROM One UI 8.5 Beta v2.0, Android 16, using the supplied SystemUI build.
 
-This module is scoped only to `com.android.systemui`. It changes the portrait Quick Settings grid and resize limits; Samsung still owns editing, tile ordering, persistence, and rollback.
+The module scope is only `com.android.systemui`. It modifies the portrait Quick Settings grid and resize limits; Samsung retains ownership of the tile list, editing, persistence, and rollback.
 
-## Obtain and install the test APK
+## Obtain and install the APK
 
-1. Open the [Android Release APK workflow](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml) for this repository.
-2. Select the latest successful run whose branch is `main` and whose commit is the one being tested.
-3. Download its `tab-quick-panel-release-<commit>` artifact. Extract `app-release.apk` and `app-release.apk.sha256`; verify the APK checksum before installation.
-4. If a previous build of this module is installed, uninstall `io.github.hyeokyoo.tabqp` before installing this run's APK. CI deliberately generates a new temporary signing certificate for each run, so a later APK cannot update-install over a differently signed build. Uninstalling clears this app's preferences.
-5. Install `app-release.apk`, then enable **S10e Quick Settings Grid** in LSPosed or Vector and confirm its scope contains only `com.android.systemui`.
-6. Open the module settings and confirm shared preferences are available. Reselect the desired width after a fresh install.
-7. Start at the default four columns and note the existing tile arrangement.
+1. Open the [Android Release APK workflow](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml) for the repository.
+2. Select the latest successful `main` run for the commit being tested.
+3. Inspect the workflow summary and artifact name.
+4. **Do not install an artifact labelled unsigned.** It is build-verified only and cannot be installed.
+5. For a signed artifact, verify its embedded SHA-256 file before installation.
+6. The prior CI builds used deleted per-run signing keys. Migrating from the currently installed old signer to an existing persistent signer requires one final uninstall/reinstall; this is unavoidable because the old private key no longer exists.
+7. After that migration, use only APKs signed with the same persistent key. They update in place; do not uninstall, clear app data, re-grant permissions, or retoggle the LSPosed/Vector module for every build.
 
 ## Check the Material settings screen
 
-This checks the module app's visual controls; it does not prove any SystemUI hook works.
+This checks the module app's controls; it does not establish SystemUI hook behavior.
 
-- Open the app in light and dark system appearance. Confirm the Material 3 theme and available dynamic colors render correctly.
-- Confirm the status card reports whether LSPosed / Vector shared preferences are available.
-- Confirm the animated preview and selected-width summary match the 4, 5, 6, 7, or 8 button selected.
-- Change widths and confirm the preference is saved and the preview updates.
-- Use **Reset to stock 4 columns** and confirm both the selected state and preview return to four.
-- Tap **Restart System UI**, then cancel the confirmation dialog once to verify cancellation does not restart it. Only confirm an actual restart when ready to begin the grid tests.
-- Check that content remains clear of the status/navigation bars and display cutout.
-
-
+- Confirm the shared-preferences status is available.
+- Confirm the preview and selected-width summary match 4, 5, 6, 7, or 8 columns.
+- Change the width and verify the preference and preview update.
+- Use **Reset to stock 4 columns** and verify it returns to four.
+- Confirm the SystemUI restart prompt can be cancelled.
 
 ## Test each grid width
 
 Test **4, 5, 6, 7, and 8 columns separately**. For each setting:
 
-1. Select the width in the module app and confirm the saved-width message.
-2. Restart System UI from the module app.
-3. Open Quick Settings and confirm the rendered portrait grid has the selected number of columns.
+1. Select the width in module settings.
+2. Restart SystemUI.
+3. Open Quick Settings and verify the rendered portrait grid width.
 4. Enter Samsung's native edit mode.
-5. Move tiles horizontally, vertically, across rows, and into the rightmost available column.
-6. Add an available tile and remove a tile; confirm Samsung's native controls still work.
-7. Exit edit mode, reopen it, and confirm the new arrangement remains.
+5. Move tiles across rows and into the rightmost columns.
+6. Add and remove an available tile.
+7. Exit edit mode, reopen the editor, and verify the same arrangement.
 8. Close and reopen Quick Settings.
-9. Restart System UI and verify the arrangement and selected width remain.
+9. Restart SystemUI and verify the same positions and spans remain.
 
-At 4 columns, stock behavior should remain unchanged. At widths 5–8, tile geometry must remain inside the selected bounds without overlap or tiles disappearing.
+At four columns, stock behavior must remain unchanged. At widths 5–8, no item may silently revert to a four-column width, be rejected solely by four-column bounds, overlap another item, or disappear.
 
-## Resize tests
+## Quick Tile Box and Multi-SIM resize tests
 
-For each width where supported, test:
+Test the outer Quick Tile Box separately from its internal button grid:
 
-- Ordinary one-cell tiles.
-- BarWithTile controls such as brightness / volume-related controls where the build exposes resize handles.
-- Media Player.
-- Multi-SIM, if present.
+- Confirm the outer box spans the selected portrait width.
+- Confirm its internal tile/button grid keeps its own native settings.
+- Resize Multi-SIM Preferred Bar in edit mode.
+- Confirm the visible resize affordance appears, the width range is usable, and the chosen width survives leaving/re-entering edit mode and a SystemUI restart.
+- Confirm other tile widths are not changed as a side effect.
 
-Observe the resize affordance, drag to the maximum supported width, release the handle, exit edit mode, re-enter edit mode, and confirm the final span persisted. Then close/reopen Quick Settings and restart System UI to verify it remains stored.
-
-A resize target rectangle changing during a drag is not proof that Samsung committed the final span. The commit and persistence path must also be observed.
+A runtime `QSPanelItem.spanWidth` log alone is not proof of a visible resize handle or persisted dynamic-tile width.
 
 ## Native rollback test
 
-Attempt a drop that Samsung rejects (for example, a placement that violates the stock layout rules). Confirm Samsung restores the original layout and that the grid remains editable afterward. This module deliberately does not install a competing rollback hook.
+Attempt a placement Samsung rejects. Confirm Samsung restores the original layout and the panel remains editable. The module must not add a competing rollback implementation.
 
 ## Landscape check
 
-Landscape is out of scope. Confirm the module does not install portrait-grid hooks while SystemUI is in landscape, and that Samsung's stock landscape panel is not modified by this module.
+Landscape is out of scope. Confirm portrait hooks do not run in landscape and the stock landscape panel remains unchanged.
 
-## Vector / LSPosed diagnostics
+## What the December 14, 2026 Vector export established
 
-Export a fresh module log after the functional tests. Verify:
+The file `Vector-logs-release-20261214-121950.zip` shows these distinct facts:
 
-- The module loads in the main `com.android.systemui` process.
-- Both `PortraitGrid` and `PortraitResizeLimits` hooks install.
-- No new `portrait reorder grid-size sync skipped: NullPointerException` messages appear.
-- No TabQP-caused `NoSuchMethodError`, `NoSuchFieldError`, `ClassNotFoundException`, `VerifyError`, or `LinkageError` appears.
-- No TabQP-caused `FATAL EXCEPTION` or unexpected SystemUI restart loop appears.
-- Samsung's native reorder and resize commit messages correspond to the actions tested.
-- The removed `Picker`, `PanelBlur`, and `TwoColumn` hook errors are absent because those classes are no longer part of the focused module.
+- The module loaded in the main `com.android.systemui` process, with the module enabled and SystemUI scoped.
+- The expanded grid/edit-focus models were set to five columns.
+- Samsung's GridStore publisher continued supplying four columns. The old module widened GridStore after that publication, producing repeated `4xN -> 5xN` messages. The source change now corrects the IntSize argument before Samsung's publisher runs.
+- Samsung's `PreferenceDataSource` preprocessor still emitted the outer `QuickTileBox` with `spanWidth=4`.
+- The dynamic tile status listed `MULTISIM_PREFERRED_BAR`; its preprocessed `MultiSIMPreferred` item also remained `spanWidth=4`.
+- The ordinary saved portrait list did write five-column data. At 12:19:42, Samsung logged `saveInDataStore PORTRAIT` with Media Player, Brightness, and Volume items all at `spanWidth=5`. The DataStore collector completion followed immediately. This is evidence of that ordinary DataStore write, **not** evidence that the separate Quick Tile Box and Multi-SIM widths were saved there.
+- The ordinary `gridTiles_PORTRAIT` value did not contain the Quick Tile Box or the dynamic Multi-SIM item. They are produced through separate preprocessing/dynamic-tile paths.
+- The old scaler's Quick Tile Box special case compared the wrapper `QSPanelItem` class to `QuickTileBox`, so it never matched the wrapped item. This is corrected by checking the item's `gridTileItem`.
+- Multi-SIM appeared in resize diagnostics at width five, but Samsung rebuilt it at width four afterward. The old constructor-span override therefore did not persist a user-selected dynamic span.
 
-Do not count unrelated Samsung service warnings as module failures unless the error is associated with a TabQP hook stack trace or the affected call path. An intentional SystemUI restart is not itself a crash.
+## Implemented source corrections in 0.5.2-s10e
 
-## Current baseline from the December 14, 2026 export
+- Correct the selected column count in the QuickSettingTileGrid IntSize argument before Samsung publishes it to GridStore.
+- Identify Quick Tile Box through its wrapped `gridTileItem`, and enforce selected outer width on normal list updates and before the edit snapshot.
+- Give Multi-SIM a small SystemUI-side span record because Samsung rebuilds it as a dynamic tile outside `gridTiles_PORTRAIT`.
+- Restore that Multi-SIM span on list updates and use it for the model's default span. Save it only when a resize commit actually changes the Multi-SIM width.
+- Expose a 3-column minimum through Multi-SIM's SpanSizeConstraints when its stock minimum is otherwise locked at the selected maximum; allow its validator to apply both shrink and expand results. Other tile types retain their existing minimum/validator behavior.
+- Cover the concrete Multi-SIM class and its superclass declarations for `isResizeEnabled`, plus its resize constraint and validation paths.
 
-The newer PID 31551 session no longer showed the old portrait grid-size synchronization NPE. Five-column GridStore synchronization and Samsung native tile drop/reorder activity appeared. Resize gestures reached five-column target spans, but no `portrait resize commit stored` diagnostic appeared. Therefore full resize commit/persistence and widths 6–8 remain unverified.
-
-## Durable DataStore save confirmation
-
-This module now distinguishes runtime normalization from a durable Samsung layout save. A log
-showing that the in-memory panel list changed is **not** proof that the saved layout changed.
-
-For a real edit, move at least one tile (and resize a supported item in a separate test), then
-leave Samsung edit mode so `QuickSettingSceneViewModel.commitDataChanged` runs.
-
-Check for this sequence:
-
-1. `portrait layout save queued for DataStore: N item(s), C columns`
-2. `portrait durable layout save confirmed by DataStore: C columns`
-
-The first message records the runtime geometry snapshot passed into Samsung's save coordinator.
-The second is emitted only after the matching persisted `GridTileData` geometry reaches
-Samsung's DataStore collector and its Preferences edit completes successfully. The durable
-column marker is written only at that second boundary.
-
-The following messages are not durable-save confirmation:
-
-- `portrait layout normalized in memory before edit snapshot`
-- `portrait runtime layout normalized to ... durable marker waits for DataStore`
-- `portrait layout save queued for DataStore`
-
-If a save is queued but no confirmation appears, treat persistence as unverified. Check for
-`portrait DataStore completion hook skipped`, `portrait persisted geometry comparison skipped`,
-or `portrait layout signature extraction failed`. Do not infer success from a successful tile
-drag, resize preview, or editor exit alone.
-
-After confirmation, re-enter edit mode, close and reopen Quick Settings, and restart SystemUI.
-The arrangement and committed spans must remain identical.
-
-The durable marker now uses `tabqp_portrait_layout_columns_v3`. The prior v2 marker is
-deliberately not trusted because older builds could advance it after an in-memory update without
-waiting for Samsung's DataStore commit. The new marker starts from the stock four-column
-coordinate baseline and advances only after matching saved geometry is acknowledged.
+These are source changes, not yet S10e runtime proof. The next test must verify that the pre-publisher correction stops the repeated four-column source, that Quick Tile Box remains full-width, and that Multi-SIM visibly exposes and retains a chosen width.
 
 ## Result recording
 
-For each test run, record:
+For each run, record the commit SHA, CI run, APK SHA-256, selected width, operation, observed result, and relevant Vector/LSPosed excerpt. Redact personal identifiers before sharing.
 
-- Git commit SHA and CI run ID.
-- APK SHA-256 checksum.
-- Selected width.
-- Operation tested (move, add/remove, resize, rollback, reopen, reboot).
-- Expected result and observed result.
-- Relevant Vector / LSPosed log excerpt.
-
-Redact personal identifiers before sharing logs. Do not label the feature fully fixed until the grid, resize, and persistence tests pass on the S10e.
+Do not label the feature fixed until 4–8-column geometry, movement, add/remove, Quick Tile Box width, Multi-SIM resize affordance, resize persistence, editor reopen, and SystemUI restart all pass on the S10e.

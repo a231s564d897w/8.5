@@ -25,23 +25,26 @@ final class PortraitResizeLimits {
     private static final String MULTI_SIM = ITEMS + "MultiSimPreferredBar";
     private static final String MEDIA_PLAYER = ITEMS + "MediaPlayer";
     private static final String VALIDATOR = "validateTileSpanSize-2NWLvuI";
+    private static final int MULTI_SIM_MIN_COLUMNS = 3;
 
     private static volatile Constructor<?> constraintsCopy;
     private static volatile Method intSizeBox;
     private static volatile boolean constraintsLogged;
     private static volatile boolean validatorLogged;
-    private static volatile boolean multiSimLogged;
+    private static volatile boolean multiSimAffordanceCallLogged;
+    private static volatile boolean multiSimConstraintsLogged;
+    private static volatile boolean multiSimValidatorLogged;
     private static volatile boolean multiSimGetterLogged;
     private static volatile boolean multiSimConstructorLogged;
 
     private static final String[] VALIDATOR_CLASSES = {
             GRID_TILE_ITEM, ITEMS + "Bar", ITEMS + "BarWithTile",
-            ITEMS + "LegacyMediaPlayer", MEDIA_PLAYER, ITEMS + "QuickTile",
+            ITEMS + "LegacyMediaPlayer", MEDIA_PLAYER, MULTI_SIM, ITEMS + "QuickTile",
             ITEMS + "QuickTileDrawer"
     };
 
     private static final String[] CONSTRAINT_CLASSES = {
-            GRID_TILE_ITEM, ITEMS + "BarWithTile", MEDIA_PLAYER
+            GRID_TILE_ITEM, ITEMS + "BarWithTile", MEDIA_PLAYER, MULTI_SIM
     };
 
     static void install(ClassLoader cl) throws Exception {
@@ -88,10 +91,27 @@ final class PortraitResizeLimits {
                             int maxHeight = (int) max;
                             int ceiling = Prefs.portraitColumns();
                             if (maxHeight <= 0 || ceiling <= 0) return;
+                            boolean multiSim = param.thisObject != null
+                                    && MULTI_SIM.equals(param.thisObject.getClass().getName());
+                            long adjustedMin = min;
+                            if (multiSim) {
+                                int minWidth = (int) (min >> 32);
+                                int minHeight = (int) min;
+                                if (minWidth >= ceiling) {
+                                    adjustedMin = pack(Math.min(MULTI_SIM_MIN_COLUMNS, ceiling),
+                                            Math.max(1, minHeight));
+                                }
+                            }
                             long expandedMax = pack(ceiling, maxHeight);
-                            if (max == expandedMax) return;
-                            Object replacement = constraintsCopy.newInstance(min, expandedMax, null);
+                            if (max == expandedMax && adjustedMin == min) return;
+                            Object replacement = constraintsCopy.newInstance(adjustedMin, expandedMax, null);
                             param.setResult(replacement);
+                            if (multiSim && !multiSimConstraintsLogged) {
+                                multiSimConstraintsLogged = true;
+                                int minWidth = (int) (adjustedMin >> 32);
+                                Util.log("Multi-SIM resize range exposed: "
+                                        + minWidth + ".." + ceiling + " columns");
+                            }
                             if (!constraintsLogged) {
                                 constraintsLogged = true;
                                 Util.log("portrait tile resize constraints now expose up to "
@@ -135,20 +155,30 @@ final class PortraitResizeLimits {
                             long offset = (Long) param.args[2];
                             int requestedWidth = (int) (requested >> 32);
                             int x = (int) (offset >> 32);
-                            int desired = Math.max(1, Math.min(requestedWidth,
-                                    columns - Math.max(0, x)));
+                            boolean multiSim = param.thisObject != null
+                                    && MULTI_SIM.equals(param.thisObject.getClass().getName());
+                            int available = Math.max(1, columns - Math.max(0, x));
+                            int minWidth = multiSim
+                                    ? Math.min(MULTI_SIM_MIN_COLUMNS, available) : 1;
+                            int desired = Math.max(minWidth, Math.min(requestedWidth, available));
 
                             Object current = param.getResult();
                             long packed = XposedHelpers.getLongField(current, "packedValue");
                             int currentWidth = (int) (packed >> 32);
                             int height = (int) packed;
-                            if (desired <= currentWidth || height <= 0) return;
+                            if (height <= 0 || (multiSim
+                                    ? desired == currentWidth : desired <= currentWidth)) return;
 
                             Object corrected = intSizeBox.invoke(null, pack(desired, height));
                             param.setResult(corrected);
                             if (MEDIA_PLAYER.equals(param.thisObject.getClass().getName())) {
                                 Object flow = XposedHelpers.getObjectField(param.thisObject, "_currentResizeSize");
                                 XposedHelpers.callMethod(flow, "setValue", corrected);
+                            }
+                            if (multiSim && !multiSimValidatorLogged) {
+                                multiSimValidatorLogged = true;
+                                Util.log("Multi-SIM span validator accepts shrinking and expanding: "
+                                        + minWidth + ".." + columns + " columns");
                             }
                             if (!validatorLogged) {
                                 validatorLogged = true;
@@ -169,22 +199,45 @@ final class PortraitResizeLimits {
     }
 
     private static void hookMultiSimResizeEnabled(ClassLoader cl) throws Exception {
-        Class<?> gridTileItem = XposedHelpers.findClass(GRID_TILE_ITEM, cl);
         Class<?> multiSim = XposedHelpers.findClass(MULTI_SIM, cl);
-        XposedHelpers.findAndHookMethod(gridTileItem, "isResizeEnabled", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (isPortrait() && Prefs.portraitColumns() > 4
-                        && multiSim.isInstance(param.thisObject)) {
+        java.util.ArrayList<Method> methods = new java.util.ArrayList<>();
+
+        // Cover the concrete class and each superclass declaration so either an override
+        // or an inherited implementation can expose the resize affordance.
+        for (Class<?> type = multiSim; type != null && type != Object.class;
+                type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (!"isResizeEnabled".equals(method.getName())
+                        || method.getParameterTypes().length != 0
+                        || method.getReturnType() != boolean.class
+                        || methods.contains(method)) continue;
+                method.setAccessible(true);
+                methods.add(method);
+            }
+        }
+        if (methods.isEmpty()) {
+            throw new NoSuchMethodException("MultiSimPreferredBar resize-enabled method hierarchy");
+        }
+
+        for (Method method : methods) {
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!isPortrait() || Prefs.portraitColumns() <= 4
+                            || !multiSim.isInstance(param.thisObject)) return;
+                    boolean wasEnabled = Boolean.TRUE.equals(param.getResult());
                     param.setResult(true);
-                    if (!multiSimLogged) {
-                        multiSimLogged = true;
-                        Util.log("Multi-SIM resize affordance enabled for wider portrait layouts");
+                    if (!multiSimAffordanceCallLogged) {
+                        multiSimAffordanceCallLogged = true;
+                        Util.log("Multi-SIM resize affordance call observed; "
+                                + method.getDeclaringClass().getSimpleName()
+                                + " isResizeEnabled " + wasEnabled + " -> true");
                     }
                 }
-            }
-        });
-        Util.log("portrait Multi-SIM resize affordance hook installed");
+            });
+        }
+        Util.log("portrait Multi-SIM resize affordance hooks installed across "
+                + methods.size() + " implementation level(s)");
     }
 
     /**
@@ -210,12 +263,13 @@ final class PortraitResizeLimits {
                         int height = (int) current;
                         int width = (int) (current >> 32);
                         int columns = Prefs.portraitColumns();
-                        if (height <= 0 || width == columns) return;
-                        param.setResult(pack(columns, height));
+                        int targetWidth = PortraitGrid.readMultiSimSpanWidth(columns);
+                        if (height <= 0 || width == targetWidth) return;
+                        param.setResult(pack(targetWidth, height));
                         if (!multiSimGetterLogged) {
                             multiSimGetterLogged = true;
-                            Util.log("Multi-SIM default span follows selected portrait width: "
-                                    + width + " -> " + columns);
+                            Util.log("Multi-SIM default span follows saved span: "
+                                    + width + " -> " + targetWidth + " columns");
                         }
                     }
                 });
@@ -247,11 +301,13 @@ final class PortraitResizeLimits {
                             int height = (int) current;
                             if (height <= 0) height = 1;
                             int columns = Prefs.portraitColumns();
-                            XposedHelpers.setLongField(param.thisObject, "defaultSpanSize", pack(columns, height));
+                            int targetWidth = PortraitGrid.readMultiSimSpanWidth(columns);
+                            XposedHelpers.setLongField(param.thisObject, "defaultSpanSize",
+                                    pack(targetWidth, height));
                             if (!multiSimConstructorLogged) {
                                 multiSimConstructorLogged = true;
-                                Util.log("Multi-SIM model constructor span set to "
-                                        + columns + "x" + height);
+                                Util.log("Multi-SIM model constructor span restored to "
+                                        + targetWidth + "x" + height);
                             }
                         } catch (Throwable t) {
                             Util.log("Multi-SIM constructor span update skipped: " + t);

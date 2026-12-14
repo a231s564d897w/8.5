@@ -321,3 +321,70 @@ mistaken for `GridTileData` records in the geometry signature.
 - An in-memory normalization or queued-save message alone is not durable-save proof. Keep this
   task **PENDING DEVICE VERIFICATION** until the saved layout survives the complete device test
   procedure in `docs/TESTING.md`.
+
+
+## December 14, 2026 — correction after the latest Vector regression report
+
+### Latest device evidence
+
+The Vector export `Vector-logs-release-20261214-121950.zip` shows the module and SystemUI scope enabled. It records the renderer/edit-focus width set to five columns, but Samsung's QuickSettingTileGrid publisher repeatedly supplied a four-column IntSize; the module then widened GridStore from 4 to 5 after that write. The repeated 4→5 messages show that the previous implementation was fighting the native publisher rather than changing the value before Samsung stored it.
+
+The same capture recorded `MultiSimPreferredBar=5` in resize-commit diagnostics and a constructor default span of 5x1. It did **not** record an invocation of the Multi-SIM resize-affordance hook. Installing a hook and changing a model span therefore did not prove that Samsung displayed a resize handle or exposed a usable range.
+
+The previous "durable layout save confirmed by DataStore" message was also overstated. It was driven by `PreferenceDataSourceImpl$syncWithDataStore$3.emit`, a collector that receives DataStore emissions; it was not attached to the matching `saveGridTiles` call itself. A collector emission could match stale or reloaded geometry and was not a valid write-completion boundary.
+
+### Source corrections in this revision
+
+- `PortraitGrid` now hooks the actual `PreferenceDataSourceImpl.saveGridTiles(..., Continuation)` writer, matches its GridTileData geometry against the runtime snapshot queued by `SaveEventCoordinatorImpl.saveTiles`, and advances the sidecar only after that save method returns successfully or its coroutine resumes successfully.
+- The collector-based acknowledgement hook was removed. Its old log wording is removed so it cannot be mistaken for proof.
+- The QuickSettingTileGrid callback is now corrected in `beforeHookedMethod`: the selected width is written into the IntSize argument **before** Samsung's GridStore publisher runs. The after-hook remains only for live-store capture/verification.
+- `PortraitResizeLimits` now includes Multi-SIM in concrete resize-constraint and span-validator discovery. Its `isResizeEnabled` hook scans the concrete class and its superclass declarations instead of relying on a single base declaration. Runtime logs distinguish hook installation from an actual Multi-SIM affordance call and its constraint/validator execution.
+- Version advanced to `0.5.2-s10e`, versionCode 19.
+- The build workflow and local build script no longer generate signing keys. CI uses an existing keystore supplied through the four `TABQP_KEYSTORE_*` GitHub secrets; when absent, it runs unit/Release assembly checks and uploads an explicitly unsigned artifact. The local signed-build script requires an existing key path and credentials.
+- Older CI artifacts used a different generated signing certificate on every run; their private keys were deleted. One signer migration from the currently installed older artifact is unavoidable. After a release signed with the persistent existing key is installed, subsequent APKs signed with that same key can update in place without repeated uninstall/reinstall cycles.
+
+### Verification boundary
+
+- The source changes are committed as one revision after the scope guard and build checks are updated.
+- CI can verify source scope, unit tests, Release assembly, and APK structure. An unsigned artifact is **not installable** and is not a device test.
+- No S10e runtime verification has yet been performed for the new before-publisher correction, the actual `saveGridTiles` completion hook, Multi-SIM resize affordance, or persisted 5–8-column geometry.
+- Keep portrait grid persistence and Multi-SIM resizing **OPEN / PENDING DEVICE VERIFICATION**. Do not claim fixed from logs showing only a 5-column renderer, an in-memory span, or a successful build.
+
+## December 14, 2026 — source correction from Vector export 12:19:19
+
+This section supersedes the earlier December 14 note above where it described the DataStore collector acknowledgement as invalid and proposed hooking PreferenceDataSourceImpl.saveGridTiles directly. Inspection of the full Vector log shows that the existing collector hook completes immediately after Samsung's PreferenceDataSource: --- saveInDataStore PORTRAIT write. The SystemUI DEX shows the collector body invokes PreferencesKt.edit; its resumed continuation is the correct success boundary for the actual DataStore edit. The collector hook remains. The regular-grid write in this capture is confirmed, but a later process restart/reload was not captured, so full reload persistence remains unverified.
+
+### What the Vector log actually proves
+
+From Vector-logs-release-20261214-121950.zip:
+
+- At 12:19:41.650, Samsung's PreferenceDataSource preprocessor produced a portrait output containing QuickTileBox(spanWidth=4), MediaPlayer(spanWidth=5), BrightBarWithTile(spanWidth=5), VolumeBarWithTile(spanWidth=5), and MultiSIMPreferred(spanWidth=4).
+- The load input identifies MULTISIM_PREFERRED_BAR in dynamicPositionStatusList. The dynamic Multi-SIM item is not part of the ordinary gridTiles_PORTRAIT save list.
+- At 12:19:42.067, Samsung logged saveInDataStore PORTRAIT with the three regular saved items (Media Player, Brightness, Volume) all at spanWidth=5. The module's collector-completion log followed at 12:19:42.074. The ordinary grid-data write happened; that list did not include the Quick Tile Box or dynamic Multi-SIM item.
+- Repeated GridStore bounds synchronized 4xN -> 5xN messages show the module was widening GridStore only after Samsung's GridStore size publisher had already published four columns.
+- Multi-SIM constructor/default-span hooks and resize diagnostics ran, but the preprocessor later rebuilt MultiSIMPreferred at four columns. The constructor default alone did not survive that dynamic-tile rebuild.
+
+### Defects addressed in source revision 0.5.2-s10e
+
+- The QuickSettingTileGrid size lambda is now hooked before Samsung's write. When its IntSize input carries four columns while the module setting is 5–8, the argument is replaced before the publisher stores it. The after-hook remains for GridStore capture.
+- The old Quick Tile Box scaling condition checked item.source.getClass(), but item.source is a QSPanelItem wrapper, not the underlying QuickTileBox. It could never match. The scaler now checks QSPanelItem.gridTileItem.
+- The ordinary updateQsPanelItems and pre-edit normalization paths now reapply special panel spans even when the runtime coordinate-width marker already matches: Quick Tile Box is kept at the selected outer panel width; Multi-SIM uses its saved dynamic width.
+- Multi-SIM is stored separately in the SystemUI files directory as tabqp_multisim_span_width_v1 because Samsung reconstructs it through its dynamic-tile path rather than the ordinary gridTiles_PORTRAIT list. The span sidecar stores the selected grid width and the user's Multi-SIM span; the width scales proportionally if the selected grid width changes.
+- The Multi-SIM span record is updated only when commitResizeTiles() changes that item's span. The same stored value is used by the Multi-SIM default-span getter and constructor, and is reapplied when Samsung republishes the panel list.
+- PortraitResizeLimits includes Multi-SIM in its constraint/validator hook discovery and hooks isResizeEnabled() declarations across the concrete class/superclass hierarchy. Its resize range lowers a locked native minimum to three columns (the Multi-SIM bar presents voice/SMS/data actions) and its validator now accepts both width increases and decreases for Multi-SIM. Other tile validation is unchanged. Runtime diagnostics distinguish hook installation from actual method invocation.
+- The previous nested selected-StateFlow reader and the real DataStore PreferencesKt.edit completion acknowledgement are retained. The collector acknowledgement was not removed or replaced with a speculative saveGridTiles return hook.
+
+### Signing/update continuity
+
+- Version: 0.5.2-s10e, versionCode 19.
+- The workflow and local build script no longer generate signing keys or per-run signing identities.
+- CI signs only when the already-existing keystore is supplied through TABQP_KEYSTORE_BASE64, TABQP_KEYSTORE_PASSWORD, TABQP_KEY_ALIAS, and TABQP_KEY_PASSWORD. Otherwise it runs tests/Release assembly and uploads an explicitly unsigned, not-installable APK.
+- The former run-specific signing private keys were discarded by the old workflow. Migrating from an APK signed by one of those old certificates to an existing persistent signer requires one final uninstall/reinstall. After installing the persistent-signer build, later same-certificate APKs can update in place and keep app data, preferences, module enablement, and scope configuration. No per-build uninstall or re-toggle is expected.
+- No new signing key was generated in this revision.
+
+### Verification boundary
+
+- Source changes and the no-key-generation workflow are prepared for a single main-branch commit.
+- The GitHub Release workflow must still run against the resulting commit. If no persistent keystore secret is configured, its APK artifact is unsigned and cannot be installed.
+- The before-publisher width correction, Quick Tile Box selected width, Multi-SIM resize handle, dynamic-span sidecar round trip, and 5–8-column layout after SystemUI restart have not yet been device-tested.
+- Keep the grid and Multi-SIM feature OPEN / PENDING DEVICE VERIFICATION. A saved three-item GridTileData list, a QSPanelItem.spanWidth diagnostic, or a successful build does not prove the entire panel has reloaded the complete expected geometry.

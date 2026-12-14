@@ -15,7 +15,7 @@ val signingValues = listOf(
 )
 val signingRequested = signingValues.any { !it.isNullOrBlank() }
 require(!signingRequested || signingValues.all { !it.isNullOrBlank() }) {
-    "Temporary release signing requires all TABQP_KEYSTORE_* and TABQP_KEY_* environment variables."
+    "Stable release signing requires an existing TABQP_KEYSTORE_PATH and all TABQP_KEY_* environment variables."
 }
 
 android {
@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.5.1-s10e"
+        versionCode = 19
+        versionName = "0.5.2-s10e"
     }
 
     signingConfigs {

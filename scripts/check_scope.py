@@ -65,9 +65,29 @@ for required in (
     "completePendingLayoutSave",
     "GridColumns.geometrySignature(geometry, columns)",
     "portrait durable layout save confirmed by DataStore",
+    "portrait GridStore publisher input corrected",
+    'MULTI_SIM_SPAN_FILE = "tabqp_multisim_span_width_v1"',
+    "applySpecialPanelSpans",
+    "isQuickTileBoxPanelItem",
+    "writeMultiSimSpanWidth",
 ):
     if required not in portrait_grid:
         errors.append(f"Durable portrait persistence contract is missing: {required}")
+
+resize_limits = (JAVA_DIR / "PortraitResizeLimits.java").read_text(encoding="utf-8")
+for required in (
+    'MEDIA_PLAYER, MULTI_SIM, ITEMS + "QuickTile"',
+    'MEDIA_PLAYER, MULTI_SIM',
+    '"isResizeEnabled"',
+    "getSuperclass()",
+    "MULTI_SIM_MIN_COLUMNS = 3",
+    "Multi-SIM span validator accepts shrinking and expanding",
+):
+    if required not in resize_limits:
+        errors.append(f"Multi-SIM resize contract is missing: {required}")
+
+if "item.source.getClass().getName().equals" in portrait_grid:
+    errors.append("Quick Tile Box width check must inspect the wrapped gridTileItem, not QSPanelItem.")
 
 atomic_grid_install = (
     'install("PortraitGrid", () -> {\n'
@@ -127,8 +147,8 @@ if resource_keys[0] != resource_keys[1]:
 
 gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 for required in (
-    'versionCode = 18',
-    'versionName = "0.5.1-s10e"',
+    'versionCode = 19',
+    'versionName = "0.5.2-s10e"',
     'implementation("com.google.android.material:material:1.13.0")',
     "TABQP_KEYSTORE_PATH",
     'testImplementation("junit:junit:4.13.2")',
@@ -141,6 +161,11 @@ if not (ROOT / "app/src/main/res/layout/activity_settings.xml").is_file():
     errors.append("Material settings layout is missing.")
 if "keystore.properties" in gradle or "Properties()" in gradle:
     errors.append("Persistent keystore.properties signing support must not be present.")
+
+for path in (ROOT / ".github/workflows/android-release.yml", ROOT / "scripts/build-release.sh"):
+    signing_script = path.read_text(encoding="utf-8")
+    if "keytool -genkeypair" in signing_script or "openssl rand -hex" in signing_script:
+        errors.append(f"Signing key generation is forbidden in {path.relative_to(ROOT)}.")
 
 if errors:
     print("S10e project-scope check failed:", file=sys.stderr)

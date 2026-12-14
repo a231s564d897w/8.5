@@ -56,6 +56,8 @@ final class PortraitGrid {
     // Samsung keeps this geometry helper under samsung.common, outside quicksetting.ui.
     private static final String GRID_GEOMETRY = "com.android.systemui.samsung.common.GeometryKt";
     private static final String LAYOUT_COLUMNS_FILE = "tabqp_portrait_layout_columns_v3";
+    private static final String MULTI_SIM_SPAN_FILE = "tabqp_multisim_span_width_v1";
+    private static final Object MULTI_SIM_SPAN_LOCK = new Object();
     private static final String SAVE_COORDINATOR = Stock.QS + "ui.panel.SaveEventCoordinatorImpl";
     private static final String DATA_STORE_EMITTER =
             Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
@@ -112,15 +114,27 @@ final class PortraitGrid {
                                 || portraitEditing) return;
                         int columns = Prefs.portraitColumns();
                         int sourceColumns = runtimeLayoutColumns;
-                        if (columns == sourceColumns) return;
                         try {
                             List<?> source = (List<?>) param.args[0];
                             if (source == null || source.isEmpty()) return;
-                            List<Object> scaled = scaleLayout(source, sourceColumns, columns);
-                            if (scaled != null && scaled.size() == source.size()) {
-                                param.args[0] = scaled;
-                                param.setObjectExtra("tabqp_scaled_columns", columns);
+
+                            List<Object> adjusted = null;
+                            if (columns != sourceColumns) {
+                                adjusted = scaleLayout(source, sourceColumns, columns);
+                                if (adjusted != null && adjusted.size() == source.size()) {
+                                    param.setObjectExtra("tabqp_scaled_columns", columns);
+                                } else {
+                                    adjusted = null;
+                                }
                             }
+
+                            List<?> current = adjusted == null ? source : adjusted;
+                            List<Object> withMultiSimSpan = applySpecialPanelSpans(current, columns);
+                            if (withMultiSimSpan != null) {
+                                adjusted = withMultiSimSpan;
+                                param.setObjectExtra("tabqp_multisim_span_adjusted", true);
+                            }
+                            if (adjusted != null) param.args[0] = adjusted;
                         } catch (Throwable t) {
                             Util.log("portrait layout normalization skipped; source marker retained: " + t);
                         }
@@ -128,19 +142,26 @@ final class PortraitGrid {
 
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
+                        if (param.getThrowable() != null) return;
                         Object changed = param.getObjectExtra("tabqp_scaled_columns");
-                        if (!(changed instanceof Integer) || param.getThrowable() != null) return;
+                        Object multiSimAdjusted = param.getObjectExtra("tabqp_multisim_span_adjusted");
+                        if (!(changed instanceof Integer) && !Boolean.TRUE.equals(multiSimAdjusted)) return;
                         try {
                             List<?> value = readCurrentPanelItems(param.thisObject);
                             if (!sameLayoutGeometry(value, (List<?>) param.args[0])) {
-                                Util.log("portrait layout marker not advanced: backing tile list differs from normalized list");
+                                Util.log("portrait panel list update not retained by selected backing StateFlow");
                                 return;
                             }
-                            runtimeLayoutColumns = (Integer) changed;
-                            Util.log("portrait runtime layout normalized to " + changed
-                                    + " columns; durable marker waits for Samsung DataStore");
+                            if (changed instanceof Integer) {
+                                runtimeLayoutColumns = (Integer) changed;
+                                Util.log("portrait runtime layout normalized to " + changed
+                                        + " columns; durable marker waits for Samsung DataStore");
+                            }
+                            if (Boolean.TRUE.equals(multiSimAdjusted)) {
+                                Util.log("Multi-SIM dynamic span restored into selected panel state");
+                            }
                         } catch (Throwable t) {
-                            Util.log("portrait layout marker verification failed; source width retained: " + t);
+                            Util.log("portrait panel list update verification failed: " + t);
                         }
                     }
                 });
@@ -534,12 +555,33 @@ final class PortraitGrid {
         try {
             Class<?> publisher = XposedHelpers.findClass(
                     Stock.QS + "ui.panel.QuickSettingTileGridKt$$ExternalSyntheticLambda4", cl);
+            Class<?> intSize = boxMethod.getReturnType();
             int hooked = 0;
             for (Method method : publisher.getDeclaredMethods()) {
                 Class<?>[] p = method.getParameterTypes();
                 if (!"invoke".equals(method.getName()) || p.length != 1 || p[0] != Object.class
                         || method.getReturnType() != Object.class) continue;
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (!isPortraitConfiguration()) return;
+                        try {
+                            Object publishedSize = param.args[0];
+                            if (publishedSize == null || !intSize.isInstance(publishedSize)) return;
+                            long packed = XposedHelpers.getLongField(publishedSize, "packedValue");
+                            int sourceColumns = (int) (packed >> 32);
+                            int rows = (int) packed;
+                            int selected = Prefs.portraitColumns();
+                            if (selected < 4 || selected > 8 || sourceColumns < 1
+                                    || sourceColumns == selected || rows < 1) return;
+                            param.args[0] = boxMethod.invoke(null, pack(selected, rows));
+                            Util.log("portrait GridStore publisher input corrected "
+                                    + sourceColumns + " -> " + selected + " columns before Samsung update");
+                        } catch (Throwable t) {
+                            logPublisherCaptureFailure("QuickSettingTileGrid size input correction failed: " + t);
+                        }
+                    }
+
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         if (!isPortraitConfiguration()) return;
@@ -563,15 +605,10 @@ final class PortraitGrid {
             if (hooked == 0) throw new NoSuchMethodException("QuickSettingTileGridKt lambda invoke(Object)");
             Util.log("portrait live GridStore size publisher hook installed (" + hooked + ")");
         } catch (Throwable t) {
-            Util.log("portrait live GridStore size publisher hook unavailable: " + t);
+            Util.log("portrait GridStore size publisher hook unavailable: " + t);
         }
     }
 
-    /**
-     * The supplied One UI 8.5 DEX puts GridStoreImpl in QuickSettingSceneViewModel.$$delegate_1.
-     * Capture it at construction as well as from the Compose callback: the reorder method itself
-     * is static and therefore has no thisObject from which its GridStore can be read.
-     */
     private static void hookSceneViewModelStoreCapture(
             ClassLoader cl, Class<?> gridStoreClass, Method boxMethod) {
         try {
@@ -746,12 +783,35 @@ final class PortraitGrid {
                         || method.getReturnType() != void.class) continue;
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
                     @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (!isPortraitConfiguration() || param.getThrowable() != null) return;
+                        try {
+                            Object store = XposedHelpers.getObjectField(param.thisObject, "$delegate_2");
+                            int width = findMultiSimSpanWidth(readCurrentPanelItems(store));
+                            param.setObjectExtra("tabqp_multisim_width_before", width);
+                        } catch (Throwable t) {
+                            Util.log("Multi-SIM resize pre-commit capture skipped: " + t);
+                        }
+                    }
+
+                    @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         if (!isPortraitConfiguration() || Prefs.portraitColumns() <= 4
                                 || param.getThrowable() != null) return;
                         try {
                             Object store = XposedHelpers.getObjectField(param.thisObject, "$$delegate_2");
                             List<?> value = readCurrentPanelItems(store);
+                            Object oldWidthValue = param.getObjectExtra("tabqp_multisim_width_before");
+                            int oldMultiSimWidth = oldWidthValue instanceof Integer ? (Integer) oldWidthValue : -1;
+                            int newMultiSimWidth = findMultiSimSpanWidth(value);
+                            if (oldMultiSimWidth > 0 && newMultiSimWidth > 0
+                                    && oldMultiSimWidth != newMultiSimWidth) {
+                                if (writeMultiSimSpanWidth(Prefs.portraitColumns(), newMultiSimWidth)) {
+                                    Util.log("Multi-SIM custom span saved: "
+                                            + oldMultiSimWidth + " -> " + newMultiSimWidth
+                                            + " columns");
+                                }
+                            }
                             int wide = 0;
                             int max = 0;
                             StringBuilder items = new StringBuilder();
@@ -964,7 +1024,6 @@ final class PortraitGrid {
         if (panelStore == null) return;
         int columns = Prefs.portraitColumns();
         int sourceColumns = runtimeLayoutColumns;
-        if (columns == sourceColumns) return;
         try {
             List<?> source = readCurrentPanelItems(panelStore);
             if (source.isEmpty()) {
@@ -973,23 +1032,33 @@ final class PortraitGrid {
                         + " runtime columns; durable marker waits for Samsung DataStore");
                 return;
             }
-            List<Object> scaled = scaleLayout(source, sourceColumns, columns);
-            if (scaled == null || scaled.size() != source.size()) {
+
+            List<Object> desired = null;
+            if (columns != sourceColumns) desired = scaleLayout(source, sourceColumns, columns);
+            List<?> current = desired == null ? source : desired;
+            List<Object> withMultiSimSpan = applySpecialPanelSpans(current, columns);
+            if (withMultiSimSpan != null) desired = withMultiSimSpan;
+
+            if (desired == null) return;
+            if (desired.size() != source.size()) {
                 throw new IllegalStateException("normalizer did not return a complete list");
             }
-            // Use Samsung's own updater: it writes the selected inner StateFlow and keeps
-            // the derived qsPanelItems flow, editor snapshot, and native commit path coherent.
-            XposedHelpers.callMethod(panelStore, "updateQsPanelItems", scaled);
+            XposedHelpers.callMethod(panelStore, "updateQsPanelItems", desired);
             List<?> applied = readCurrentPanelItems(panelStore);
-            if (!sameLayoutGeometry(applied, scaled)) {
+            if (!sameLayoutGeometry(applied, desired)) {
                 throw new IllegalStateException("Samsung backing tile list did not retain normalized item geometry");
             }
-            runtimeLayoutColumns = columns;
-            Util.log("portrait layout normalized in memory before edit snapshot: "
-                    + sourceColumns + " -> " + columns + " columns (" + scaled.size()
-                    + " items); durable marker unchanged until DataStore commit");
+            if (columns != sourceColumns) {
+                runtimeLayoutColumns = columns;
+                Util.log("portrait layout normalized in memory before edit snapshot: "
+                        + sourceColumns + " -> " + columns + " columns (" + desired.size()
+                        + " items); durable marker unchanged until Samsung DataStore commit");
+            }
+            if (withMultiSimSpan != null) {
+                Util.log("Quick Tile Box / Multi-SIM special spans restored before edit snapshot");
+            }
         } catch (Throwable t) {
-            Util.log("pre-edit portrait normalization failed; old coordinate marker retained: " + t);
+            Util.log("pre-edit portrait normalization failed; previous coordinate marker retained: " + t);
         }
     }
 
@@ -1055,6 +1124,124 @@ final class PortraitGrid {
             Util.log("portrait layout column marker write failed: " + t);
             return false;
         }
+    }
+
+    private static boolean isMultiSimPanelItem(Object item) {
+        if (item == null) return false;
+        try {
+            Object tile = XposedHelpers.getObjectField(item, "gridTileItem");
+            return tile != null && (Stock.QS + "domain.model.items.MultiSimPreferredBar")
+                    .equals(tile.getClass().getName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int findMultiSimSpanWidth(List<?> items) {
+        if (items == null) return -1;
+        for (Object item : items) {
+            if (isMultiSimPanelItem(item)) {
+                try {
+                    return XposedHelpers.getIntField(item, "spanWidth");
+                } catch (Throwable ignored) {
+                    return -1;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * MultiSIMPreferred is inserted by Samsung's dynamic-tile preprocessor as a 4-column item
+     * and is not part of gridTiles_PORTRAIT. Keep its editable span in a small SystemUI-side
+     * sidecar, independent of Samsung's static GridTileData list.
+     */
+    static int readMultiSimSpanWidth(int columns) {
+        // Four columns is the untouched Samsung baseline. A wider-grid custom width must not
+        // leak into the stock-width mode when the user switches the selector back to four.
+        if (columns <= 4) return 4;
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            if (app == null) return columns;
+            File file = new File(app.getFilesDir(), MULTI_SIM_SPAN_FILE);
+            if (!file.isFile() || file.length() > 24) return columns;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line = reader.readLine();
+                if (line == null) return columns;
+                String[] parts = line.trim().split(":", -1);
+                if (parts.length != 2) return columns;
+                int storedColumns = Integer.parseInt(parts[0]);
+                int storedWidth = Integer.parseInt(parts[1]);
+                if (storedColumns < 4 || storedColumns > 8 || storedWidth < 1
+                        || storedWidth > storedColumns) return columns;
+                return Math.max(1, Math.min(columns,
+                        Math.round(storedWidth * (columns / (float) storedColumns))));
+            }
+        } catch (Throwable t) {
+            Util.log("Multi-SIM saved span read skipped: " + t);
+            return columns;
+        }
+    }
+
+    private static boolean writeMultiSimSpanWidth(int columns, int width) {
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            if (app == null || columns < 4 || columns > 8 || width < 1 || width > columns) {
+                return false;
+            }
+            synchronized (MULTI_SIM_SPAN_LOCK) {
+                File file = new File(app.getFilesDir(), MULTI_SIM_SPAN_FILE);
+                File temp = new File(app.getFilesDir(), MULTI_SIM_SPAN_FILE + ".tmp");
+                String value = columns + ":" + width;
+                try (FileOutputStream out = new FileOutputStream(temp, false)) {
+                    out.write(value.getBytes(StandardCharsets.UTF_8));
+                    out.getFD().sync();
+                }
+                if (!temp.renameTo(file)) {
+                    temp.delete();
+                    Util.log("Multi-SIM custom span sidecar rename failed");
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            Util.log("Multi-SIM custom span sidecar write failed: " + t);
+            return false;
+        }
+    }
+
+    private static boolean isQuickTileBoxPanelItem(Object item) {
+        if (item == null) return false;
+        try {
+            Object tile = XposedHelpers.getObjectField(item, "gridTileItem");
+            return tile != null && (Stock.QS + "domain.model.items.QuickTileBox")
+                    .equals(tile.getClass().getName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static List<Object> applySpecialPanelSpans(List<?> source, int columns) throws Exception {
+        if (source == null || source.isEmpty()) return null;
+        List<Object> result = null;
+        for (int i = 0; i < source.size(); i++) {
+            Object item = source.get(i);
+            boolean multiSim = isMultiSimPanelItem(item);
+            boolean tileBox = isQuickTileBoxPanelItem(item);
+            if (!multiSim && !tileBox) continue;
+            int targetWidth = multiSim ? readMultiSimSpanWidth(columns) : columns;
+            int currentWidth = XposedHelpers.getIntField(item, "spanWidth");
+            if (currentWidth == targetWidth) continue;
+            long offset = XposedHelpers.getLongField(item, "spanOffset");
+            int x = (int) (offset >> 32);
+            int y = (int) offset;
+            int height = Math.max(1, XposedHelpers.getIntField(item, "spanHeight"));
+            if (result == null) result = new ArrayList<>(source);
+            result.set(i, resized(item, Math.max(0, Math.min(columns - targetWidth, x)),
+                    y, targetWidth, height));
+        }
+        return result;
     }
 
     /**
@@ -1216,10 +1403,9 @@ final class PortraitGrid {
             int width = item.alreadyExpanded
                     ? Math.max(1, Math.min(columns, item.width))
                     : Math.max(1, Math.min(columns, Math.round(item.width * ratio)));
-            // The outer Tile Box occupies the full selected portrait panel width. Its inner
-            // tile collection retains Samsung's independent native five-column layout.
-            if (item.source.getClass().getName().equals(
-                    Stock.QS + "domain.model.items.QuickTileBox")) width = columns;
+            // item.source is QSPanelItem; inspect its wrapped gridTileItem for the special
+            // outer Tile Box. Its inner button grid retains Samsung's independent layout.
+            if (isQuickTileBoxPanelItem(item.source)) width = columns;
             int x = item.alreadyExpanded ? item.x : Math.round(item.x * ratio);
             x = Math.max(0, Math.min(columns - width, x));
             int y = Math.max(0, item.y);
