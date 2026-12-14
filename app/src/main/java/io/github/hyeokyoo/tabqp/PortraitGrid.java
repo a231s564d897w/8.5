@@ -106,11 +106,9 @@ final class PortraitGrid {
                         Object changed = param.getObjectExtra("tabqp_scaled_columns");
                         if (!(changed instanceof Integer) || param.getThrowable() != null) return;
                         try {
-                            Object state = XposedHelpers.getObjectField(param.thisObject, "_qsPanelItems");
-                            Object value = XposedHelpers.callMethod(state, "getValue");
-                            if (!(value instanceof List)
-                                    || !sameLayoutGeometry((List<?>) value, (List<?>) param.args[0])) {
-                                Util.log("portrait layout marker not advanced: Samsung state differs from normalized list");
+                            List<?> value = readCurrentPanelItems(param.thisObject);
+                            if (!sameLayoutGeometry(value, (List<?>) param.args[0])) {
+                                Util.log("portrait layout marker not advanced: backing tile list differs from normalized list");
                                 return;
                             }
                             writeLayoutColumns((Integer) changed);
@@ -486,13 +484,11 @@ final class PortraitGrid {
                                 || param.getThrowable() != null) return;
                         try {
                             Object store = XposedHelpers.getObjectField(param.thisObject, "$$delegate_2");
-                            Object state = XposedHelpers.getObjectField(store, "_qsPanelItems");
-                            Object value = XposedHelpers.callMethod(state, "getValue");
-                            if (!(value instanceof List)) return;
+                            List<?> value = readCurrentPanelItems(store);
                             int wide = 0;
                             int max = 0;
                             StringBuilder items = new StringBuilder();
-                            for (Object item : (List<?>) value) {
+                            for (Object item : value) {
                                 int width = XposedHelpers.getIntField(item, "spanWidth");
                                 max = Math.max(max, width);
                                 if (width > 4) {
@@ -670,16 +666,39 @@ final class PortraitGrid {
         Util.log("portrait pre-edit layout normalization hook installed");
     }
 
+    /**
+     * Read the currently selected native tile list from Samsung's nested state flow.
+     *
+     * In the target One UI 8.5 DEX, PanelItemStoreImpl._qsPanelItems is a StateFlow whose
+     * value is another MutableStateFlow<List<QSPanelItem>>. updateQsPanelItems(List) performs
+     * this same two-level lookup before writing the inner flow. Reading only the outer flow
+     * therefore returns a MutableStateFlow, not the tile list.
+     */
+    private static List<?> readCurrentPanelItems(Object panelStore) throws Exception {
+        if (panelStore == null) throw new IllegalArgumentException("PanelItemStoreImpl is null");
+        Object selectedItemsState = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+        if (selectedItemsState == null) {
+            throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems is null");
+        }
+        Object itemListState = XposedHelpers.callMethod(selectedItemsState, "getValue");
+        if (itemListState == null) {
+            throw new IllegalStateException("selected QS panel list StateFlow is null");
+        }
+        Object value = XposedHelpers.callMethod(itemListState, "getValue");
+        if (!(value instanceof List)) {
+            throw new IllegalStateException("selected QS panel StateFlow value is "
+                    + (value == null ? "null" : value.getClass().getName()) + ", not List");
+        }
+        return (List<?>) value;
+    }
+
     private static void normalizeLayoutBeforeEdit(Object panelStore) {
         if (panelStore == null) return;
         int columns = Prefs.portraitColumns();
         int sourceColumns = readLayoutColumns();
         if (columns == sourceColumns) return;
         try {
-            Object state = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
-            Object value = XposedHelpers.callMethod(state, "getValue");
-            if (!(value instanceof List)) throw new IllegalStateException("QS panel state is not a list");
-            List<?> source = (List<?>) value;
+            List<?> source = readCurrentPanelItems(panelStore);
             if (source.isEmpty()) {
                 writeLayoutColumns(columns);
                 return;
@@ -688,10 +707,12 @@ final class PortraitGrid {
             if (scaled == null || scaled.size() != source.size()) {
                 throw new IllegalStateException("normalizer did not return a complete list");
             }
+            // Use Samsung's own updater: it writes the selected inner StateFlow and keeps
+            // the derived qsPanelItems flow, editor snapshot, and native commit path coherent.
             XposedHelpers.callMethod(panelStore, "updateQsPanelItems", scaled);
-            Object applied = XposedHelpers.callMethod(state, "getValue");
-            if (!(applied instanceof List) || !sameLayoutGeometry((List<?>) applied, scaled)) {
-                throw new IllegalStateException("Samsung panel state did not retain normalized item geometry");
+            List<?> applied = readCurrentPanelItems(panelStore);
+            if (!sameLayoutGeometry(applied, scaled)) {
+                throw new IllegalStateException("Samsung backing tile list did not retain normalized item geometry");
             }
             writeLayoutColumns(columns);
             Util.log("portrait layout normalized before edit snapshot: "
