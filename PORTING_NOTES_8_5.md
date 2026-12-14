@@ -388,3 +388,18 @@ From Vector-logs-release-20261214-121950.zip:
 - The GitHub Release workflow must still run against the resulting commit. If no persistent keystore secret is configured, its APK artifact is unsigned and cannot be installed.
 - The before-publisher width correction, Quick Tile Box selected width, Multi-SIM resize handle, dynamic-span sidecar round trip, and 5–8-column layout after SystemUI restart have not yet been device-tested.
 - Keep the grid and Multi-SIM feature OPEN / PENDING DEVICE VERIFICATION. A saved three-item GridTileData list, a QSPanelItem.spanWidth diagnostic, or a successful build does not prove the entire panel has reloaded the complete expected geometry.
+
+
+## Release verification — December 14, 2026 (run #85)
+
+- Source commit: `0cb77deb3e3908a038d68a5c487546b57bf36bc7`.
+- Workflow: https://github.com/a231s564d897w/8.5/actions/runs/49214264940
+- Result: **success**.
+- The S10e scope guard passed.
+- `clean testReleaseUnitTest assembleRelease` passed; Java compilation and the JUnit task completed successfully.
+- Release APK inspection passed: application ID, version `0.5.2-s10e` / versionCode 19, min SDK, non-debuggable flag, Xposed metadata/entry point, and required DEX classes.
+- APK SHA-256 (verified against the downloaded artifact's checksum file): `59ad36ecd9f85e85c0a1840d05fac75532c2b442bb427372385c96b89a2c0fd2`.
+- Artifact: `tab-quick-panel-unsigned-0cb77deb3e3908a038d68a5c487546b57bf36bc7`, ID `16717054676`, ZIP digest `1bd168417db1a085ffaf9b665e921faeaaf3def92de974c84b153d1485370f4b`.
+- No `TABQP_KEYSTORE_*` signing secrets were configured. The workflow generated no key and uploaded `app-release-unsigned.apk`. **This artifact is not installable.**
+- No S10e device test was performed. The before-publisher GridStore correction, Quick Tile Box outer span, Multi-SIM resize affordance/range, dynamic span sidecar, and persistence after SystemUI restart remain **PENDING DEVICE VERIFICATION**.
+- Signing policy is now stable: supply an already-existing PKCS#12 signing identity through GitHub Actions secrets. After a one-time migration from the old discarded per-run signer, subsequent same-certificate APKs can update in place without reinstalling or re-enabling the module. No replacement key was generated.
