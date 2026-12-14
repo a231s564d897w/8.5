@@ -153,4 +153,17 @@ The UI reskin is a source change until the `main` Release workflow completes and
 
 The successful CI run proves that this Release APK compiled, passed unit tests and configured structural/signature checks, and was uploaded. It does **not** prove that the settings app was visually exercised on the S10e or that Samsung's Quick Settings grid, resize gestures, commit/persistence, or layout recovery work on-device.
 
-The actual test APK was delivered as `S10e_Quick_Settings_Grid_0.5.0-s10e.apk`; checksum `2831a61d8a7ba87d34e12e90cf25b2a25e75f5eeddd7660863b7dc9426a347d6`. Follow `docs/TESTING.md` for the install procedure and device checks. Do not mark resize persistence or full 4–8-column behavior complete until Vector/LSPosed logs and actual S10e interaction results confirm them.
+The first downloaded test APK from run #71 had checksum `2831a61d8a7ba87d34e12e90cf25b2a25e75f5eeddd7660863b7dc9426a347d6`. The latest handed-off APK is from run #72; its checksum and artifact identity are recorded below. Follow `docs/TESTING.md` for the install procedure and device checks. Do not mark resize persistence or full 4–8-column behavior complete until Vector/LSPosed logs and actual S10e interaction results confirm them.
+
+
+### Additional build from the updated Main head (run #72)
+
+After this record was consolidated, the docs-only Main commit `49c58d00174ec0858af83688ae4e08590dd0db4c` was also built successfully:
+
+- Workflow run: https://github.com/a231s564d897w/8.5/actions/runs/49188064405
+- Run: **#72**, result **success**.
+- Artifact ID: `16706916742`; artifact name: `tab-quick-panel-release-49c58d00174ec0858af83688ae4e08590dd0db4c`.
+- Artifact ZIP digest: `8751a60846d81aa16b84e99552981cb2bbbded50de7da2200bd79bc752d11a1b`.
+- APK SHA-256: `9ec61d582f16dc367b2039b58a6c8ada4fc2815bf7e3a59bb978b41f4ddf5095`.
+- This is the APK handed to the user for testing. It was extracted from the run #72 artifact and its SHA-256 was compared locally with the embedded CI checksum.
+- The only source difference between code commit `ed02fa5...` and docs-only commit `49c58d0...` was the continuity record update. Both successful runs tested the same application source and passed the full workflow.
