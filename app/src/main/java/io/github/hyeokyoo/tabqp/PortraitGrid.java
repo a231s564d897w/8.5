@@ -3,6 +3,7 @@ package io.github.hyeokyoo.tabqp;
 import android.app.AndroidAppHelper;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.os.SystemClock;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -10,13 +11,20 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -33,9 +41,10 @@ import de.robv.android.xposed.XposedHelpers;
  * tile collection keeps Samsung's independent native grid.
  *
  * While Samsung's edit mode is active, the incoming list is passed through unchanged so the
- * native editor remains responsible for drag, resize, and collision handling. The sidecar
- * column count is updated when a portrait edit session ends, preventing a saved custom layout
- * from being scaled again on the next SystemUI start.
+ * native editor remains responsible for drag, resize, and collision handling. The runtime
+ * coordinate width tracks in-memory normalization separately from the sidecar marker. That
+ * marker advances only after Samsung's DataStore edit has completed successfully for matching
+ * persisted GridTileData geometry.
  */
 final class PortraitGrid {
     private static final String ITEM = Stock.QS + "domain.model.QSPanelItem";
@@ -48,8 +57,21 @@ final class PortraitGrid {
     // Samsung keeps this geometry helper under samsung.common, outside quicksetting.ui.
     private static final String GRID_GEOMETRY = "com.android.systemui.samsung.common.GeometryKt";
     private static final String LAYOUT_COLUMNS_FILE = "tabqp_portrait_layout_columns_v2";
+    private static final String SAVE_COORDINATOR = Stock.QS + "ui.panel.SaveEventCoordinatorImpl";
+    private static final String DATA_STORE_EMITTER =
+            Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
+    private static final String GRID_TILE_DATA = Stock.QS + "domain.model.GridTileData";
+    private static final String PENDING_SAVE_EXTRA = "tabqp_pending_layout_save";
+    private static final long PENDING_SAVE_TIMEOUT_MS = 120000L;
+    private static final int MAX_PENDING_SAVES = 16;
+    private static final Object PENDING_SAVE_LOCK = new Object();
+    private static final ArrayList<PendingLayoutSave> pendingLayoutSaves = new ArrayList<>();
 
     private static Method copy;
+    private static volatile int runtimeLayoutColumns = GridColumns.DEFAULT;
+    private static long nextSaveSequence;
+    private static volatile Object coroutineSuspended;
+    private static volatile Method throwOnFailure;
     private static int copySpanIdx = -1;
     private static int copyMaskIdx = -1;
     private static boolean gridHookLogged;
@@ -72,6 +94,10 @@ final class PortraitGrid {
         resolveCopy(XposedHelpers.findClass(ITEM, cl));
         if (copy == null) throw new IllegalStateException("QSPanelItem.copy$default not found");
 
+        runtimeLayoutColumns = readLayoutColumns();
+        // Install the durable-save acknowledgement before any hook can transform panel geometry.
+        hookDurableLayoutPersistence(cl);
+
         hookGridColumns(cl);
         hookGridFocusState(cl);
         hookGridStoreBounds(cl);
@@ -86,7 +112,7 @@ final class PortraitGrid {
                         if (!isPortraitConfiguration() || !isPortraitStore(param.thisObject)
                                 || portraitEditing) return;
                         int columns = Prefs.portraitColumns();
-                        int sourceColumns = readLayoutColumns();
+                        int sourceColumns = runtimeLayoutColumns;
                         if (columns == sourceColumns) return;
                         try {
                             List<?> source = (List<?>) param.args[0];
@@ -111,14 +137,277 @@ final class PortraitGrid {
                                 Util.log("portrait layout marker not advanced: backing tile list differs from normalized list");
                                 return;
                             }
-                            writeLayoutColumns((Integer) changed);
-                            Util.log("portrait saved layout normalized to " + changed + " columns");
+                            runtimeLayoutColumns = (Integer) changed;
+                            Util.log("portrait runtime layout normalized to " + changed
+                                    + " columns; durable marker waits for Samsung DataStore");
                         } catch (Throwable t) {
                             Util.log("portrait layout marker verification failed; source width retained: " + t);
                         }
                     }
                 });
         Util.log("portrait Quick Settings grid hook installed");
+    }
+
+
+    /**
+     * Track Samsung's own save pipeline. updateQsPanelItems() changes only the selected
+     * in-memory StateFlow; SaveEventCoordinatorImpl converts that runtime list to
+     * GridTileData, then PreferenceDataSourceImpl's DataStore collector performs the durable
+     * Preferences.edit(). The marker is committed only after that edit resumes successfully.
+     */
+    private static void hookDurableLayoutPersistence(ClassLoader cl) throws Exception {
+        Class<?> screenType = XposedHelpers.findClass(Stock.QS + "ui.panel.ScreenType", cl);
+        Class<?> continuationImpl = XposedHelpers.findClass(
+                "kotlin.coroutines.jvm.internal.ContinuationImpl", cl);
+        Class<?> saveCoordinator = XposedHelpers.findClass(SAVE_COORDINATOR, cl);
+        XposedHelpers.findAndHookMethod(saveCoordinator, "saveTiles",
+                screenType, List.class, continuationImpl, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            enqueuePendingLayoutSave(param.args[0], param.args[1]);
+                        } catch (Throwable t) {
+                            Util.log("portrait durable-save snapshot skipped: " + t);
+                        }
+                    }
+                });
+
+        Class<?> continuation = XposedHelpers.findClass("kotlin.coroutines.Continuation", cl);
+        Class<?> resultKt = XposedHelpers.findClass("kotlin.ResultKt", cl);
+        throwOnFailure = resultKt.getDeclaredMethod("throwOnFailure", Object.class);
+        throwOnFailure.setAccessible(true);
+
+        Class<?> coroutineSingletons = XposedHelpers.findClass(
+                "kotlin.coroutines.intrinsics.CoroutineSingletons", cl);
+        Field suspendedField = coroutineSingletons.getDeclaredField("COROUTINE_SUSPENDED");
+        suspendedField.setAccessible(true);
+        coroutineSuspended = suspendedField.get(null);
+        if (coroutineSuspended == null) {
+            throw new IllegalStateException("Kotlin COROUTINE_SUSPENDED sentinel unavailable");
+        }
+
+        Class<?> emitter = XposedHelpers.findClass(DATA_STORE_EMITTER, cl);
+        int hooked = 0;
+        for (Method method : emitter.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"emit".equals(method.getName()) || p.length != 2
+                    || p[0] != Object.class || !continuation.isAssignableFrom(p[1])
+                    || method.getReturnType() != Object.class) continue;
+            method.setAccessible(true);
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object pair = param.args[0];
+                        Object screen = XposedHelpers.callMethod(pair, "component1");
+                        if (!"PORTRAIT".equals(String.valueOf(screen))) return;
+                        Object storedItems = XposedHelpers.callMethod(pair, "component2");
+                        PendingLayoutSave pending = findMatchingPendingSave(storedItems);
+                        if (pending == null || param.args[1] == null) return;
+
+                        Object delegate = param.args[1];
+                        AtomicBoolean resumed = new AtomicBoolean(false);
+                        InvocationHandler handler = (proxy, continuationMethod, args) -> {
+                            String name = continuationMethod.getName();
+                            if ("resumeWith".equals(name)) {
+                                Object result = args == null || args.length == 0 ? null : args[0];
+                                if (isSuccessfulContinuationResult(result)
+                                        && resumed.compareAndSet(false, true)) {
+                                    completePendingLayoutSave(pending);
+                                }
+                            } else if ("equals".equals(name)) {
+                                return proxy == (args == null ? null : args[0]);
+                            } else if ("hashCode".equals(name)) {
+                                return System.identityHashCode(proxy);
+                            } else if ("toString".equals(name)) {
+                                return "TabQPDataStoreContinuation(" + delegate + ")";
+                            }
+
+                            try {
+                                return continuationMethod.invoke(delegate, args);
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+                        };
+                        Object proxy = Proxy.newProxyInstance(
+                                continuation.getClassLoader(),
+                                new Class<?>[]{continuation},
+                                handler);
+                        param.args[1] = proxy;
+                        param.setObjectExtra(PENDING_SAVE_EXTRA, pending);
+                    } catch (Throwable t) {
+                        Util.log("portrait DataStore completion hook skipped: " + t);
+                    }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.getThrowable() != null) return;
+                    Object pending = param.getObjectExtra(PENDING_SAVE_EXTRA);
+                    if (!(pending instanceof PendingLayoutSave)) return;
+                    // A non-suspending edit has already completed when emit() returns.
+                    // Suspended edits are committed by the wrapped Continuation.resumeWith().
+                    if (param.getResult() != coroutineSuspended) {
+                        completePendingLayoutSave((PendingLayoutSave) pending);
+                    }
+                }
+            });
+            hooked++;
+        }
+        if (hooked == 0) {
+            throw new NoSuchMethodException(
+                    "PreferenceDataSourceImpl$syncWithDataStore$3.emit(Object, Continuation)");
+        }
+        Util.log("portrait durable layout persistence hooks installed (saveTiles + DataStore edit)");
+    }
+
+    private static void enqueuePendingLayoutSave(Object screen, Object items) throws Exception {
+        if (!isPortraitConfiguration() || !"PORTRAIT".equals(String.valueOf(screen))
+                || !(items instanceof List)) return;
+        int columns = Prefs.portraitColumns();
+        if (runtimeLayoutColumns != columns) {
+            Util.log("portrait save not tracked: runtime width " + runtimeLayoutColumns
+                    + " differs from selected width " + columns);
+            return;
+        }
+        String signature = itemGeometrySignature((List<?>) items, false, columns);
+        if (signature == null) {
+            Util.log("portrait save not tracked: runtime geometry is outside " + columns + " columns");
+            return;
+        }
+
+        synchronized (PENDING_SAVE_LOCK) {
+            long now = SystemClock.elapsedRealtime();
+            Iterator<PendingLayoutSave> iterator = pendingLayoutSaves.iterator();
+            while (iterator.hasNext()) {
+                if (now - iterator.next().createdAt > PENDING_SAVE_TIMEOUT_MS) iterator.remove();
+            }
+            PendingLayoutSave pending = new PendingLayoutSave(
+                    ++nextSaveSequence, signature, columns, now);
+            pendingLayoutSaves.add(pending);
+            while (pendingLayoutSaves.size() > MAX_PENDING_SAVES) {
+                pendingLayoutSaves.remove(0);
+            }
+            Util.log("portrait layout save queued for DataStore: " + ((List<?>) items).size()
+                    + " item(s), " + columns + " columns");
+        }
+    }
+
+    private static PendingLayoutSave findMatchingPendingSave(Object storedItems) {
+        if (!(storedItems instanceof List)) return null;
+        synchronized (PENDING_SAVE_LOCK) {
+            long now = SystemClock.elapsedRealtime();
+            Iterator<PendingLayoutSave> iterator = pendingLayoutSaves.iterator();
+            while (iterator.hasNext()) {
+                if (now - iterator.next().createdAt > PENDING_SAVE_TIMEOUT_MS) iterator.remove();
+            }
+            for (int i = pendingLayoutSaves.size() - 1; i >= 0; i--) {
+                PendingLayoutSave pending = pendingLayoutSaves.get(i);
+                if (pending.completed || pending.columns != Prefs.portraitColumns()) continue;
+                try {
+                    String storedSignature = itemGeometrySignature(
+                            (List<?>) storedItems, true, pending.columns);
+                    if (pending.signature.equals(storedSignature)) return pending;
+                } catch (Throwable t) {
+                    Util.log("portrait persisted geometry comparison skipped: " + t);
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSuccessfulContinuationResult(Object result) {
+        Method method = throwOnFailure;
+        if (method == null) return false;
+        try {
+            method.invoke(null, result);
+            return true;
+        } catch (InvocationTargetException e) {
+            return false;
+        } catch (Throwable t) {
+            Util.log("portrait DataStore continuation result check failed: " + t);
+            return false;
+        }
+    }
+
+    private static void completePendingLayoutSave(PendingLayoutSave pending) {
+        if (pending == null) return;
+        synchronized (PENDING_SAVE_LOCK) {
+            if (pending.completed || !pendingLayoutSaves.contains(pending)) return;
+            if (!writeLayoutColumns(pending.columns)) return;
+            pending.completed = true;
+            runtimeLayoutColumns = pending.columns;
+            Iterator<PendingLayoutSave> iterator = pendingLayoutSaves.iterator();
+            while (iterator.hasNext()) {
+                if (iterator.next().sequence <= pending.sequence) iterator.remove();
+            }
+            Util.log("portrait durable layout save confirmed by DataStore: "
+                    + pending.columns + " columns");
+        }
+    }
+
+    private static String itemGeometrySignature(
+            List<?> items, boolean persistedGridTileData, int columns) {
+        if (items == null) return null;
+        int[][] geometry = new int[items.size()][4];
+        try {
+            for (int i = 0; i < items.size(); i++) {
+                Object item = items.get(i);
+                if (item == null) return null;
+                if (persistedGridTileData) {
+                    if (!GRID_TILE_DATA.equals(item.getClass().getName())) return null;
+                    geometry[i][0] = XposedHelpers.getIntField(item, "spanX");
+                    geometry[i][1] = XposedHelpers.getIntField(item, "spanY");
+                } else {
+                    long offset = XposedHelpers.getLongField(item, "spanOffset");
+                    geometry[i][0] = (int) (offset >> 32);
+                    geometry[i][1] = (int) offset;
+                }
+                geometry[i][2] = XposedHelpers.getIntField(item,
+                        persistedGridTileData ? "spanWidth" : "spanWidth");
+                geometry[i][3] = XposedHelpers.getIntField(item,
+                        persistedGridTileData ? "spanHeight" : "spanHeight");
+            }
+            return geometrySignature(geometry, columns);
+        } catch (Throwable t) {
+            Util.log("portrait layout signature extraction failed: " + t);
+            return null;
+        }
+    }
+
+    /** Pure, order-independent signature used to match runtime QSPanelItem and saved GridTileData geometry. */
+    static String geometrySignature(int[][] geometry, int columns) {
+        if (geometry == null || columns < GridColumns.MIN || columns > GridColumns.MAX) return null;
+        ArrayList<String> rectangles = new ArrayList<>(geometry.length);
+        for (int[] rect : geometry) {
+            if (rect == null || rect.length != 4) return null;
+            int x = rect[0], y = rect[1], width = rect[2], height = rect[3];
+            if (x < 0 || y < 0 || width < 1 || height < 1
+                    || (long) x + width > columns) return null;
+            rectangles.add(x + "," + y + "," + width + "," + height);
+        }
+        Collections.sort(rectangles);
+        StringBuilder signature = new StringBuilder().append(rectangles.size()).append(':');
+        for (String rectangle : rectangles) {
+            signature.append(rectangle).append(';');
+        }
+        return signature.toString();
+    }
+
+    private static final class PendingLayoutSave {
+        final long sequence;
+        final String signature;
+        final int columns;
+        final long createdAt;
+        boolean completed;
+
+        PendingLayoutSave(long sequence, String signature, int columns, long createdAt) {
+            this.sequence = sequence;
+            this.signature = signature;
+            this.columns = columns;
+            this.createdAt = createdAt;
+        }
     }
 
     /** The Compose signature is (... ContextMenuScope, int columns, int rows, ...). */
@@ -656,7 +945,8 @@ final class PortraitGrid {
                         normalizeLayoutBeforeEdit(store);
                     }
                 } else if (portraitEditSession) {
-                    // The coordinate marker only advances after a real list update succeeds.
+                    // End edit-time bypass; runtime coordinate width remains independent of
+                    // the durable sidecar marker until Samsung confirms its DataStore write.
                     portraitEditing = false;
                     portraitEditSession = false;
                     activePanelRows = 0;
@@ -695,12 +985,14 @@ final class PortraitGrid {
     private static void normalizeLayoutBeforeEdit(Object panelStore) {
         if (panelStore == null) return;
         int columns = Prefs.portraitColumns();
-        int sourceColumns = readLayoutColumns();
+        int sourceColumns = runtimeLayoutColumns;
         if (columns == sourceColumns) return;
         try {
             List<?> source = readCurrentPanelItems(panelStore);
             if (source.isEmpty()) {
-                writeLayoutColumns(columns);
+                runtimeLayoutColumns = columns;
+                Util.log("portrait empty panel uses " + columns
+                        + " runtime columns; durable marker waits for Samsung DataStore");
                 return;
             }
             List<Object> scaled = scaleLayout(source, sourceColumns, columns);
@@ -714,9 +1006,10 @@ final class PortraitGrid {
             if (!sameLayoutGeometry(applied, scaled)) {
                 throw new IllegalStateException("Samsung backing tile list did not retain normalized item geometry");
             }
-            writeLayoutColumns(columns);
-            Util.log("portrait layout normalized before edit snapshot: "
-                    + sourceColumns + " -> " + columns + " columns (" + scaled.size() + " items)");
+            runtimeLayoutColumns = columns;
+            Util.log("portrait layout normalized in memory before edit snapshot: "
+                    + sourceColumns + " -> " + columns + " columns (" + scaled.size()
+                    + " items); durable marker unchanged until DataStore commit");
         } catch (Throwable t) {
             Util.log("pre-edit portrait normalization failed; old coordinate marker retained: " + t);
         }
@@ -763,11 +1056,11 @@ final class PortraitGrid {
         }
     }
 
-    /** Persist the coordinate width only after the user has finished editing the portrait grid. */
-    private static void writeLayoutColumns(int columns) {
+    /** Persist the coordinate width only after Samsung's DataStore edit has completed. */
+    private static boolean writeLayoutColumns(int columns) {
         try {
             Context app = AndroidAppHelper.currentApplication();
-            if (app == null) return;
+            if (app == null) return false;
             File file = new File(app.getFilesDir(), LAYOUT_COLUMNS_FILE);
             File temp = new File(app.getFilesDir(), LAYOUT_COLUMNS_FILE + ".tmp");
             try (FileOutputStream out = new FileOutputStream(temp, false)) {
@@ -777,9 +1070,12 @@ final class PortraitGrid {
             if (!temp.renameTo(file)) {
                 temp.delete();
                 Util.log("could not persist portrait layout column width");
+                return false;
             }
+            return true;
         } catch (Throwable t) {
             Util.log("portrait layout column marker write failed: " + t);
+            return false;
         }
     }
 
