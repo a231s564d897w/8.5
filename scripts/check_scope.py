@@ -54,6 +54,42 @@ for forbidden in (
     if forbidden in main_hook:
         errors.append(f"Unrelated hook still installed from MainHook: {forbidden}")
 
+portrait_grid = (JAVA_DIR / "PortraitGrid.java").read_text(encoding="utf-8")
+for required in (
+    'LAYOUT_COLUMNS_FILE = "tabqp_portrait_layout_columns_v3"',
+    "hookDurableLayoutPersistence(cl)",
+    '"saveTiles"',
+    "PreferenceDataSourceImpl$syncWithDataStore$3",
+    "COROUTINE_SUSPENDED",
+    "findMatchingPendingSave",
+    "completePendingLayoutSave",
+    "GridColumns.geometrySignature(geometry, columns)",
+    "portrait durable layout save confirmed by DataStore",
+):
+    if required not in portrait_grid:
+        errors.append(f"Durable portrait persistence contract is missing: {required}")
+
+atomic_grid_install = (
+    'install("PortraitGrid", () -> {\n'
+    '            PortraitGrid.install(classLoader);\n'
+    '            PortraitResizeLimits.install(classLoader);\n'
+    '        });'
+)
+if atomic_grid_install not in main_hook:
+    errors.append("Portrait grid and resize hooks must install as one guarded feature.")
+
+geometry_tests = (ROOT / "app/src/test/java/io/github/hyeokyoo/tabqp/GridColumnsTest.java").read_text(
+    encoding="utf-8"
+)
+for required in (
+    "geometrySignatureDoesNotDependOnItemIterationOrder",
+    "geometrySignatureRejectsOutOfBoundsOrInvalidSpans",
+    "geometrySignatureChangesWhenCoordinatesOrSpansChange",
+    "emptyLayoutHasAStableSignature",
+):
+    if required not in geometry_tests:
+        errors.append(f"Portrait geometry regression test is missing: {required}")
+
 manifest_path = ROOT / "app/src/main/AndroidManifest.xml"
 manifest = ET.parse(manifest_path).getroot()
 android_ns = "{http://schemas.android.com/apk/res/android}"
@@ -91,7 +127,8 @@ if resource_keys[0] != resource_keys[1]:
 
 gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 for required in (
-    'versionName = "0.5.0-s10e"',
+    'versionCode = 18',
+    'versionName = "0.5.1-s10e"',
     'implementation("com.google.android.material:material:1.13.0")',
     "TABQP_KEYSTORE_PATH",
     'testImplementation("junit:junit:4.13.2")',
