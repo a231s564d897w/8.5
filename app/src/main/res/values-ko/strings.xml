@@ -24,4 +24,6 @@
     <string name="toast_restarting_systemui">System UI 재시작 요청 중…</string>
     <string name="toast_restart_requested">System UI 재시작을 요청했습니다.</string>
     <string name="toast_restart_failed">System UI를 재시작하지 못했습니다. 이 앱의 루트 권한을 확인하세요.</string>
+    <string name="preview_description">%1$d열 퀵 설정 그리드 미리보기</string>
+    <string name="a11y_columns_option">%1$d열</string>
 </resources>

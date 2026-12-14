@@ -6,14 +6,29 @@ Samsung Galaxy S10e SM-G970F Exynos, ApricityROM One UI 8.5 Beta v2.0, Android 1
 
 This module is scoped only to `com.android.systemui`. It changes the portrait Quick Settings grid and resize limits; Samsung still owns editing, tile ordering, persistence, and rollback.
 
-## Before installing
+## Obtain and install the test APK
 
-1. Build/install the latest **release** artifact from the **main** workflow.
-2. Enable S10e Quick Settings Grid in LSPosed or Vector and confirm only `com.android.systemui` is in scope.
-3. Open the module settings and confirm shared preferences are available.
-4. Start at the default four columns and note the existing tile arrangement.
+1. Open the [Android Release APK workflow](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml) for this repository.
+2. Select the latest successful run whose branch is `main` and whose commit is the one being tested.
+3. Download its `tab-quick-panel-release-<commit>` artifact. Extract `app-release.apk` and `app-release.apk.sha256`; verify the APK checksum before installation.
+4. If a previous build of this module is installed, uninstall `io.github.hyeokyoo.tabqp` before installing this run's APK. CI deliberately generates a new temporary signing certificate for each run, so a later APK cannot update-install over a differently signed build. Uninstalling clears this app's preferences.
+5. Install `app-release.apk`, then enable **S10e Quick Settings Grid** in LSPosed or Vector and confirm its scope contains only `com.android.systemui`.
+6. Open the module settings and confirm shared preferences are available. Reselect the desired width after a fresh install.
+7. Start at the default four columns and note the existing tile arrangement.
 
-CI signing keys are intentionally ephemeral. Every workflow run has a different signer, so remove the installed app before installing the next run's APK. This deletes the module preferences; enable the module/scope again and reselect the desired width.
+## Check the Material settings screen
+
+This checks the module app's visual controls; it does not prove any SystemUI hook works.
+
+- Open the app in light and dark system appearance. Confirm the Material 3 theme and available dynamic colors render correctly.
+- Confirm the status card reports whether LSPosed / Vector shared preferences are available.
+- Confirm the animated preview and selected-width summary match the 4, 5, 6, 7, or 8 button selected.
+- Change widths and confirm the preference is saved and the preview updates.
+- Use **Reset to stock 4 columns** and confirm both the selected state and preview return to four.
+- Tap **Restart System UI**, then cancel the confirmation dialog once to verify cancellation does not restart it. Only confirm an actual restart when ready to begin the grid tests.
+- Check that content remains clear of the status/navigation bars and display cutout.
+
+
 
 ## Test each grid width
 

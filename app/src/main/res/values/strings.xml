@@ -24,4 +24,6 @@
     <string name="toast_restarting_systemui">Requesting System UI restart…</string>
     <string name="toast_restart_requested">System UI restart requested.</string>
     <string name="toast_restart_failed">Could not restart System UI. Check root access for this app.</string>
+    <string name="preview_description">Preview of a Quick Settings grid with %1$d columns</string>
+    <string name="a11y_columns_option">%1$d columns</string>
 </resources>

@@ -1,51 +1,54 @@
 package io.github.hyeokyoo.tabqp;
 
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
-import android.graphics.Typeface;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
-import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.color.DynamicColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
 import java.util.concurrent.TimeUnit;
 
-/** Phone-sized settings for the S10e portrait Quick Settings grid only. */
-public final class SettingsActivity extends Activity {
-    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
-    private static final int ACCENT = 0xFF3978E8;
-    private static final int TEXT = 0xFF202127;
-    private static final int MUTED = 0xFF666A73;
+/**
+ * Phone-sized Material 3 settings for the S10e portrait Quick Settings grid only.
+ * Preference handling is unchanged from earlier releases; only the presentation is new.
+ */
+public final class SettingsActivity extends AppCompatActivity {
+    private static final int[] COLUMN_BUTTON_IDS = {
+            R.id.cols_4, R.id.cols_5, R.id.cols_6, R.id.cols_7, R.id.cols_8
+    };
 
     private SharedPreferences prefs;
     private boolean preferencesAvailable;
     private boolean pendingRestart;
     private boolean refreshingColumns;
+    private View root;
     private TextView status;
     private TextView selectedSummary;
-    private RadioGroup columnsGroup;
+    private GridPreviewView preview;
+    private MaterialButtonToggleGroup columnsGroup;
 
     private final SharedPreferences.OnSharedPreferenceChangeListener readableKeeper =
             (shared, key) -> makePrefsReadable();
 
     @Override
     protected void onCreate(Bundle state) {
+        DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(state);
         openPreferences();
-        buildScreen();
-        refreshScreen();
+        setContentView(R.layout.activity_settings);
+        bindScreen();
+        refreshScreen(false);
     }
 
     @Override
@@ -54,7 +57,7 @@ public final class SettingsActivity extends Activity {
         if (prefs != null) {
             try {
                 prefs.getAll();
-                refreshScreen();
+                refreshScreen(false);
             } catch (Throwable ignored) {
             }
         }
@@ -107,113 +110,49 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private void buildScreen() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFFF5F5F8);
+    private void bindScreen() {
+        root = findViewById(R.id.root);
+        status = findViewById(R.id.status);
+        selectedSummary = findViewById(R.id.selected_summary);
+        preview = findViewById(R.id.preview);
+        columnsGroup = findViewById(R.id.columns_group);
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(22), dp(28), dp(22), dp(28));
-        scroll.addView(page, new ScrollView.LayoutParams(MATCH, WRAP));
+        // Targeting Android 15+ draws edge to edge: keep content clear of the system bars.
+        final View scroll = findViewById(R.id.scroll);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            scroll.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
 
-        TextView title = text(getString(R.string.app_name), 26, TEXT, true);
-        page.addView(title);
-
-        TextView subtitle = text(getString(R.string.settings_subtitle), 14, MUTED, false);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        subtitleParams.topMargin = dp(6);
-        page.addView(subtitle, subtitleParams);
-
-        status = text("", 13, MUTED, false);
-        status.setPadding(dp(14), dp(12), dp(14), dp(12));
-        status.setBackground(roundRect(0xFFE8ECF4, dp(14)));
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        statusParams.topMargin = dp(22);
-        page.addView(status, statusParams);
-
-        TextView section = text(getString(R.string.pref_portrait_columns_title), 18, TEXT, true);
-        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        sectionParams.topMargin = dp(28);
-        page.addView(section, sectionParams);
-
-        TextView explanation = text(
-                getString(R.string.pref_portrait_columns_desc), 14, MUTED, false);
-        LinearLayout.LayoutParams explanationParams =
-                new LinearLayout.LayoutParams(MATCH, WRAP);
-        explanationParams.topMargin = dp(6);
-        page.addView(explanation, explanationParams);
-
-        columnsGroup = new RadioGroup(this);
-        columnsGroup.setOrientation(RadioGroup.HORIZONTAL);
-        columnsGroup.setGravity(Gravity.CENTER);
-        columnsGroup.setPadding(0, dp(14), 0, dp(8));
-        for (int columns = GridColumns.MIN; columns <= GridColumns.MAX; columns++) {
-            RadioButton option = new RadioButton(this);
-            option.setId(View.generateViewId());
-            option.setTag(columns);
-            option.setText(String.valueOf(columns));
-            option.setTextSize(16);
-            option.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            option.setGravity(Gravity.CENTER);
-            option.setMinHeight(dp(52));
-            option.setButtonTintList(new ColorStateList(
-                    new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                    new int[]{ACCENT, MUTED}));
-            RadioGroup.LayoutParams optionParams =
-                    new RadioGroup.LayoutParams(0, dp(54), 1f);
-            optionParams.setMargins(dp(2), 0, dp(2), 0);
-            columnsGroup.addView(option, optionParams);
+        for (int i = 0; i < COLUMN_BUTTON_IDS.length; i++) {
+            int columns = GridColumns.MIN + i;
+            View button = findViewById(COLUMN_BUTTON_IDS[i]);
+            button.setTag(columns);
+            button.setContentDescription(getString(R.string.a11y_columns_option, columns));
         }
-        page.addView(columnsGroup, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        selectedSummary = text("", 14, ACCENT, true);
-        LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        summaryParams.topMargin = dp(4);
-        page.addView(selectedSummary, summaryParams);
-
-        columnsGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            if (refreshingColumns) return;
+        columnsGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (refreshingColumns || !isChecked) return;
             View checked = group.findViewById(checkedId);
             if (checked == null || !(checked.getTag() instanceof Integer)) return;
             saveColumns((Integer) checked.getTag());
         });
 
-        Button reset = new Button(this);
-        reset.setText(R.string.action_reset_columns);
-        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        resetParams.topMargin = dp(18);
-        page.addView(reset, resetParams);
-        reset.setOnClickListener(v -> saveColumns(GridColumns.DEFAULT));
-
-        Button restart = new Button(this);
-        restart.setText(R.string.action_restart_systemui);
-        LinearLayout.LayoutParams restartParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        restartParams.topMargin = dp(8);
-        page.addView(restart, restartParams);
-        restart.setOnClickListener(v -> confirmRestart());
-
-        TextView note = text(getString(R.string.scope_note), 12, MUTED, false);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        noteParams.topMargin = dp(22);
-        page.addView(note, noteParams);
-
-        setContentView(scroll);
+        findViewById(R.id.action_reset).setOnClickListener(
+                v -> saveColumns(GridColumns.DEFAULT));
+        findViewById(R.id.action_restart).setOnClickListener(v -> confirmRestart());
     }
 
-    private void refreshScreen() {
+    private void refreshScreen(boolean animatePreview) {
         int selected = currentColumns();
         if (columnsGroup != null) {
             refreshingColumns = true;
-            for (int i = 0; i < columnsGroup.getChildCount(); i++) {
-                View child = columnsGroup.getChildAt(i);
-                if (child instanceof RadioButton && ((Integer) child.getTag()) == selected) {
-                    ((RadioButton) child).setChecked(true);
-                    break;
-                }
-            }
+            columnsGroup.check(COLUMN_BUTTON_IDS[selected - GridColumns.MIN]);
             refreshingColumns = false;
         }
+        if (preview != null) preview.setColumns(selected, animatePreview);
         if (selectedSummary != null) {
             selectedSummary.setText(getString(R.string.selected_columns, selected));
         }
@@ -237,26 +176,26 @@ public final class SettingsActivity extends Activity {
 
     private void saveColumns(int columns) {
         if (prefs == null || !preferencesAvailable) {
-            toast(R.string.preferences_unavailable);
-            refreshScreen();
+            message(R.string.preferences_unavailable, false);
+            refreshScreen(false);
             return;
         }
         boolean saved = prefs.edit()
                 .putInt(Prefs.KEY_PORTRAIT_COLUMNS, GridColumns.clamp(columns))
                 .commit();
         if (!saved) {
-            toast(R.string.pref_save_failed);
-            refreshScreen();
+            message(R.string.pref_save_failed, false);
+            refreshScreen(false);
             return;
         }
         makePrefsReadable();
         pendingRestart = true;
-        toast(R.string.pref_saved);
-        refreshScreen();
+        refreshScreen(true);
+        message(R.string.pref_saved, true);
     }
 
     private void confirmRestart() {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.restart_confirm_title)
                 .setMessage(R.string.restart_confirm_msg)
                 .setPositiveButton(R.string.action_restart_now,
@@ -266,7 +205,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void restartSystemUi() {
-        toast(R.string.toast_restarting_systemui);
+        message(R.string.toast_restarting_systemui, false);
         new Thread(() -> {
             boolean success = false;
             try {
@@ -282,37 +221,22 @@ public final class SettingsActivity extends Activity {
             runOnUiThread(() -> {
                 if (restarted) {
                     pendingRestart = false;
-                    toast(R.string.toast_restart_requested);
+                    message(R.string.toast_restart_requested, false);
                 } else {
-                    toast(R.string.toast_restart_failed);
+                    message(R.string.toast_restart_failed, false);
                 }
-                refreshScreen();
+                refreshScreen(false);
             });
         }, "TabQP-SystemUI-Restart").start();
     }
 
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
-        return view;
-    }
-
-    private android.graphics.drawable.GradientDrawable roundRect(int color, int radius) {
-        android.graphics.drawable.GradientDrawable drawable =
-                new android.graphics.drawable.GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(radius);
-        return drawable;
-    }
-
-    private void toast(int textResource) {
-        Toast.makeText(this, textResource, Toast.LENGTH_SHORT).show();
-    }
-
-    private int dp(float value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    /** Snackbar replaces toasts; after a save it offers the restart that applies the change. */
+    private void message(int textResource, boolean offerRestart) {
+        if (root == null || isFinishing()) return;
+        Snackbar snackbar = Snackbar.make(root, textResource, Snackbar.LENGTH_LONG);
+        if (offerRestart) {
+            snackbar.setAction(R.string.action_restart_now, v -> confirmRestart());
+        }
+        snackbar.show();
     }
 }

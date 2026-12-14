@@ -16,6 +16,10 @@ The adaptation is developed for the project's Galaxy S10e running ApricityROM On
 
 **Samsung remains responsible for tile ordering, add/remove operations, edit transactions, persistence, and rejected-drop rollback.** The module does not create a separate tile store or replace Samsung's editor.
 
+## Settings app
+
+The module's phone settings screen uses a Material 3 theme with dynamic color where supported, light/dark appearance, a five-way 4–8 column selector, an animated grid preview, status and selection cards, and Material reset/restart actions. This reskin affects the **module settings app only**; it does not restyle Samsung SystemUI.
+
 ## Deliberately out of scope
 
 This is not the original tablet adaptation. The module does not install hooks for dual shade, notification-card layout, two-column notifications, background blur, tablet picker/card widths, landscape grid editing, tile-box layout, or tablet UI scaling. Landscape Quick Settings is left to Samsung's stock implementation.
@@ -24,7 +28,7 @@ The Xposed scope is limited to `com.android.systemui`.
 
 ## Install
 
-1. Install the release APK.
+1. Download and install `app-release.apk` from the latest successful **Android Release APK** workflow run on [main](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml). The workflow artifact also contains the APK SHA-256 checksum.
 2. In LSPosed or Vector, enable **S10e Quick Settings Grid** and ensure its scope contains **System UI** (`com.android.systemui`).
 3. Open the app and select 4–8 columns.
 4. Tap **Restart System UI** and confirm.

@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.4.0-s10e"
+        versionCode = 17
+        versionName = "0.5.0-s10e"
     }
 
     signingConfigs {
@@ -58,5 +58,6 @@ android {
 
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
+    implementation("com.google.android.material:material:1.13.0")
     testImplementation("junit:junit:4.13.2")
 }

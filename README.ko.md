@@ -16,6 +16,10 @@
 
 **타일 순서, 추가/삭제, 편집 트랜잭션, 저장 및 잘못된 드롭의 롤백은 Samsung 순정 기능이 계속 담당합니다.** 별도 타일 저장소나 대체 편집기를 만들지 않습니다.
 
+## 설정 앱
+
+모듈 설정 화면은 Material 3 테마를 사용합니다. 지원 기기에서는 동적 색상을 적용하고, 라이트/다크 모드, 4~8열 선택 버튼, 애니메이션 그리드 미리보기, 상태 카드, Material 초기화/재시작 동작을 제공합니다. 이 변경은 **모듈 설정 앱에만** 적용되며 Samsung SystemUI 자체의 디자인은 변경하지 않습니다.
+
 ## 의도적으로 제외한 기능
 
 이 프로젝트는 태블릿용 원본 기능을 유지하지 않습니다. 듀얼 셰이드, 알림 카드 레이아웃, 2열 알림, 배경 블러, 태블릿 패널 너비, 가로 그리드 편집, 타일 박스 레이아웃, 태블릿 UI 확대 훅을 설치하지 않습니다. 가로 Quick Settings는 Samsung 순정 동작을 유지합니다.
@@ -24,7 +28,7 @@ Xposed 적용 범위는 `com.android.systemui`만 포함합니다.
 
 ## 설치
 
-1. Release APK를 설치합니다.
+1. [main의 최신 성공 **Android Release APK** 워크플로](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml)에서 `app-release.apk`와 SHA-256 체크섬을 다운로드해 설치합니다.
 2. LSPosed 또는 Vector에서 **S10e 퀵 설정 그리드**를 활성화하고 **System UI**(`com.android.systemui`) 스코프를 확인합니다.
 3. 앱을 열어 4~8열을 선택합니다.
 4. **System UI 재시작**을 누르고 확인합니다.

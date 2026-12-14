@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TabQP" parent="android:Theme.DeviceDefault.DayNight">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/window_bg</item>
+    <!-- Material 3 (Expressive-style shapes and emphasis); dynamic color is applied in code. -->
+    <style name="Theme.TabQP" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.TabQP.ExtraLarge</item>
+    </style>
+
+    <style name="ShapeAppearance.TabQP.ExtraLarge" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
     </style>
 </resources>

@@ -77,7 +77,7 @@ The intended Java source set is limited to:
 - `PortraitResizeLimits`: portrait horizontal resize constraints, span validator, and Multi-SIM span handling.
 - `GridColumns`: shared 4–8 bounds and default.
 - `Prefs`: read-only `xposedsharedprefs` bridge.
-- `SettingsActivity`: phone settings for selecting grid width, reset, and explicit SystemUI restart.
+- `SettingsActivity`: AppCompat-based Material 3 settings UI with dynamic color, light/dark theme, 4–8 selector, animated grid preview, reset, and explicit SystemUI restart. This is the module app UI, not a SystemUI reskin.
 - `SafeMode`: skip hooks after a suspected SystemUI restart loop.
 - `Stock` / `Util`: minimal target class constants and diagnostics.
 
@@ -95,3 +95,25 @@ No tablet picker, dual-shade, notification-layout, blur, landscape-editing, tile
 8. Export a new Vector log; check that the old grid NPE and removed missing-method errors are absent.
 
 Do not describe resize or persistence as fixed until the on-device checks pass.
+
+
+## Repository authority and continuity
+
+- Canonical repository: `a231s564d897w/8.5`.
+- Canonical branch: `main`. The checked source baseline before the settings reskin was commit `ca709bd5acff9fcd107fa54d1cdba262d9120c33`.
+- This file, `PORTING_NOTES_8_5.md`, is the repository's **single technical continuity record**. The live `main` tree contains no duplicate `Tab_Quick_Panel_Fork_Context*.md` files. Do not recreate duplicate dated context files in the repository.
+- `README.md` / `README.ko.md` are user-facing summaries. `docs/BUILDING.md` and `docs/TESTING.md` are task procedures, not competing technical histories.
+- Treat the current GitHub `main` tree and its commit history as the implementation source of truth. Do not import stale code or requirements from other repositories, old ZIPs, local working snapshots, or assistant-generated history files. Uploaded material may be used only for a specifically requested change (such as the settings UI reskin), and that change must be merged into the current `main` implementation rather than replacing it.
+
+## Material 3 settings UI update
+
+- The supplied `8.5-main.zip` contributes only the settings-app presentation: `AppCompatActivity`, Material 3 components, dynamic color, DayNight theme, inset-aware scrolling, the 4–8-column Material toggle group, animated grid preview, selected-width summary, Material dialogs, and snackbars.
+- The UI uses the existing preference key and keeps the existing settings behavior: read the selected width, save it, reset to stock four columns, and request SystemUI restart only after confirmation.
+- `GridPreviewView` is visual-only and does not hook or modify SystemUI.
+- The Material screen is isolated to the module's settings app. The SystemUI hook entry point and portrait-grid implementation from `main` are retained.
+- The app's AndroidX flag is enabled and the app version is advanced to `0.5.0-s10e` / versionCode `17`.
+- CI creates an ephemeral signing key per run. A new CI APK cannot update-install over a differently signed existing copy; uninstall the existing module app before installing a later run's APK. This clears its app preferences, so reselect the width and check the module scope after installation.
+
+## Current test boundary
+
+The UI reskin is a source change until the `main` Release workflow completes and produces an APK. A green CI build verifies compilation, unit tests, configured release checks, signature, manifest, and required DEX classes. It does **not** verify the settings screen on the S10e or prove portrait grid, drag/drop, resize, or persistence behavior. Device verification remains pending until the APK is installed and the procedure in `docs/TESTING.md` is completed.
