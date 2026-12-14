@@ -174,7 +174,7 @@ for required in (
 for required in (
     "EXPECTED_KEY_BLOB",
     "EXPECTED_CERT_BLOB",
-    "apksigner sign",
+    '"$APKSIGNER" sign',
     "git hash-object",
 ):
     if required not in build_script:
