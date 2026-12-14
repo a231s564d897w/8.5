@@ -39,8 +39,12 @@ public final class MainHook implements IXposedHookLoadPackage {
 
         Util.log("S10e portrait Quick Settings module loaded");
 
-        install("PortraitGrid", () -> PortraitGrid.install(classLoader));
-        install("PortraitResizeLimits", () -> PortraitResizeLimits.install(classLoader));
+        // These hooks form one feature. If the grid/persistence contract is unavailable,
+        // do not leave resize limits active against an unmodified four-column panel.
+        install("PortraitGrid", () -> {
+            PortraitGrid.install(classLoader);
+            PortraitResizeLimits.install(classLoader);
+        });
     }
 
     private static void install(String name, Installer installer) {
