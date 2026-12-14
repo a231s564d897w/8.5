@@ -41,7 +41,7 @@ public final class GridPreviewView extends View {
         panelPaint.setColor(MaterialColors.getColor(context,
                 com.google.android.material.R.attr.colorSurfaceContainerLowest, 0xFFFFFFFF));
         primaryPaint.setColor(MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorPrimary, 0xFF3978E8));
+                com.google.android.material.R.attr.colorSecondaryContainer, 0xFF3978E8));
         secondaryPaint.setColor(MaterialColors.getColor(context,
                 com.google.android.material.R.attr.colorSecondary, 0xFF5B6B8C));
         widePaint.setColor(MaterialColors.getColor(context,
