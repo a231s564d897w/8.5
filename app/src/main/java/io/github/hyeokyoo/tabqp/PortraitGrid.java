@@ -89,7 +89,7 @@ final class PortraitGrid {
     private static volatile boolean reorderGridSyncFailureLogged;
     private static volatile String lastGridSizeLog = "";
 
-    static void install(ClassLoader cl) {
+    static void install(ClassLoader cl) throws Exception {
         resolveCopy(XposedHelpers.findClass(ITEM, cl));
         if (copy == null) throw new IllegalStateException("QSPanelItem.copy$default not found");
 
