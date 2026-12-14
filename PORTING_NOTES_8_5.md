@@ -448,3 +448,21 @@ Run #87 entered the combined build/sign step but did not expose updated job logs
 - Certificate SHA-256 remains `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`.
 
 CI and local builds now read the same checked-in files, verify both Git object IDs with `git hash-object`, and sign with `apksigner`. No network fetch, keystore, secret, or per-run key generation is required. The key's public/test-only security limitation is unchanged.
+
+
+### Final verification — fixed offline AOSP signer (December 14, 2026, run #88)
+
+- Signing source commit: `0b82a955601b8ee4c5e692745ff721cca435cf80`.
+- Workflow run #88: https://github.com/a231s564d897w/8.5/actions/runs/49216202372
+- Result: **success**. The scope guard, JDK/SDK setup, `clean testReleaseUnitTest assembleRelease`, fixed-key signing, APK certificate fingerprint verification, manifest/Xposed/DEX inspections, checksum generation, and artifact upload all passed.
+- The offline signer reads `ci/signing/aosp-testkey.pk8` and `ci/signing/aosp-testkey.x509.pem` from the repository. Their Git blob IDs were checked in the CI step against AOSP's official source IDs. No Gitiles fetch is used in the final workflow.
+- Certificate SHA-256 verified by `apksigner`: `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`.
+- Artifact ID: `16718229229`.
+- Artifact name: `tab-quick-panel-aosp-testkey-0b82a955601b8ee4c5e692745ff721cca435cf80`.
+- Artifact ZIP digest: `1f3da0d38fa9d9a87c605103046c4c19e1e3d414fa1015c2562e99b622763f4f`.
+- Downloaded APK SHA-256, independently matched to the embedded checksum: `c76149a9756d46abf6103f9e660bbae036af8c187c1c891ede41f42437d84125`.
+- APK output: `app-release.apk`; archive includes `META-INF/TESTKEY.RSA`. The workflow also ran `apksigner verify --verbose --print-certs` and compared the result against the pinned certificate fingerprint.
+- The same checked-in key pair is used by the local build script and future CI builds. The signer is fixed, no per-run signing certificate is created, and no GitHub secrets are needed.
+- Security qualification remains: this is the public Android generic development test key, not a production key. It is deliberately chosen only for this personal development module to allow effortless same-certificate updates.
+- Migration from a previously installed APK signed by one of the old per-run private keys may require one final uninstall/reinstall because those old private keys were discarded. Once the run #88 APK is installed, future same-signer builds should update in place without uninstalling, clearing preferences, obtaining SU again, or re-toggling LSPosed/Vector.
+- Grid and Multi-SIM behavior is still **PENDING DEVICE VERIFICATION**. Run #88 proves signing/build integrity and installability, not the runtime 5–8-column layout or Multi-SIM resize behavior.
