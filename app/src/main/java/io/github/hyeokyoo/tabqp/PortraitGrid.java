@@ -55,7 +55,7 @@ final class PortraitGrid {
     private static final String GRID_STORE = Stock.QS + "ui.panel.GridStoreImpl";
     // Samsung keeps this geometry helper under samsung.common, outside quicksetting.ui.
     private static final String GRID_GEOMETRY = "com.android.systemui.samsung.common.GeometryKt";
-    private static final String LAYOUT_COLUMNS_FILE = "tabqp_portrait_layout_columns_v2";
+    private static final String LAYOUT_COLUMNS_FILE = "tabqp_portrait_layout_columns_v3";
     private static final String SAVE_COORDINATOR = Stock.QS + "ui.panel.SaveEventCoordinatorImpl";
     private static final String DATA_STORE_EMITTER =
             Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
