@@ -85,6 +85,43 @@ Do not count unrelated Samsung service warnings as module failures unless the er
 
 The newer PID 31551 session no longer showed the old portrait grid-size synchronization NPE. Five-column GridStore synchronization and Samsung native tile drop/reorder activity appeared. Resize gestures reached five-column target spans, but no `portrait resize commit stored` diagnostic appeared. Therefore full resize commit/persistence and widths 6–8 remain unverified.
 
+## Durable DataStore save confirmation
+
+This module now distinguishes runtime normalization from a durable Samsung layout save. A log
+showing that the in-memory panel list changed is **not** proof that the saved layout changed.
+
+For a real edit, move at least one tile (and resize a supported item in a separate test), then
+leave Samsung edit mode so `QuickSettingSceneViewModel.commitDataChanged` runs.
+
+Check for this sequence:
+
+1. `portrait layout save queued for DataStore: N item(s), C columns`
+2. `portrait durable layout save confirmed by DataStore: C columns`
+
+The first message records the runtime geometry snapshot passed into Samsung's save coordinator.
+The second is emitted only after the matching persisted `GridTileData` geometry reaches
+Samsung's DataStore collector and its Preferences edit completes successfully. The durable
+column marker is written only at that second boundary.
+
+The following messages are not durable-save confirmation:
+
+- `portrait layout normalized in memory before edit snapshot`
+- `portrait runtime layout normalized to ... durable marker waits for DataStore`
+- `portrait layout save queued for DataStore`
+
+If a save is queued but no confirmation appears, treat persistence as unverified. Check for
+`portrait DataStore completion hook skipped`, `portrait persisted geometry comparison skipped`,
+or `portrait layout signature extraction failed`. Do not infer success from a successful tile
+drag, resize preview, or editor exit alone.
+
+After confirmation, re-enter edit mode, close and reopen Quick Settings, and restart SystemUI.
+The arrangement and committed spans must remain identical.
+
+The durable marker now uses `tabqp_portrait_layout_columns_v3`. The prior v2 marker is
+deliberately not trusted because older builds could advance it after an in-memory update without
+waiting for Samsung's DataStore commit. The new marker starts from the stock four-column
+coordinate baseline and advances only after matching saved geometry is acknowledged.
+
 ## Result recording
 
 For each test run, record:
