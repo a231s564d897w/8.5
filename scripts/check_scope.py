@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JAVA_DIR = ROOT / "app/src/main/java/io/github/hyeokyoo/tabqp"
 ALLOWED_JAVA = {
     "GridColumns.java",
+    "GridPreviewView.java",
     "MainHook.java",
     "PortraitGrid.java",
     "PortraitResizeLimits.java",
@@ -90,12 +91,17 @@ if resource_keys[0] != resource_keys[1]:
 
 gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 for required in (
-    'versionName = "0.4.0-s10e"',
+    'versionName = "0.5.0-s10e"',
+    'implementation("com.google.android.material:material:1.13.0")',
     "TABQP_KEYSTORE_PATH",
     'testImplementation("junit:junit:4.13.2")',
 ):
     if required not in gradle:
         errors.append(f"Gradle configuration missing: {required}")
+if "android.useAndroidX=true" not in (ROOT / "gradle.properties").read_text(encoding="utf-8"):
+    errors.append("AndroidX must be enabled for the Material settings UI.")
+if not (ROOT / "app/src/main/res/layout/activity_settings.xml").is_file():
+    errors.append("Material settings layout is missing.")
 if "keystore.properties" in gradle or "Properties()" in gradle:
     errors.append("Persistent keystore.properties signing support must not be present.")
 
