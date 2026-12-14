@@ -167,3 +167,66 @@ After this record was consolidated, the docs-only Main commit `49c58d00174ec0858
 - APK SHA-256: `9ec61d582f16dc367b2039b58a6c8ada4fc2815bf7e3a59bb978b41f4ddf5095`.
 - This is the APK handed to the user for testing. It was extracted from the run #72 artifact and its SHA-256 was compared locally with the embedded CI checksum.
 - The only source difference between code commit `ed02fa5...` and docs-only commit `49c58d0...` was the continuity record update. Both successful runs tested the same application source and passed the full workflow.
+
+
+## December 14, 2026 — nested QS panel state-flow persistence fix
+
+### Root cause confirmed from the supplied SystemUI DEX
+
+The previous portrait normalization and resize diagnostics incorrectly assumed that one call to
+`PanelItemStoreImpl._qsPanelItems.getValue()` returned the selected `List<QSPanelItem>`.
+The target DEX establishes a nested state structure:
+
+- `PanelItemStoreImpl._qsPanelItems` is an outer `StateFlowImpl`.
+- Its value is the inner `MutableStateFlow<List<QSPanelItem>>` for the selected panel.
+- `PanelItemStoreImpl.updateQsPanelItems(List)` reads that outer value and writes the list to
+  the inner flow.
+- The public `qsPanelItems` property is a derived/flattened flow used by Samsung's edit and
+  resize commit paths. `EditModeViewModelImpl.updatePreviousPanelItemsWhenEdit()` obtains its
+  edit snapshot from that flattened list. `QuickSettingSceneViewModel.commitResizeTiles()`
+  reads that list, applies the resize result, then calls the native
+  `PanelItemStoreImpl.updateQsPanelItems(List)` method.
+
+The old module code read only the outer flow, treated the returned inner flow as a List, and
+therefore threw `QS panel state is not a list`. That prevented pre-edit normalization and
+post-update verification, so the sidecar coordinate marker was not advanced.
+
+### Implementation committed
+
+- Commit: `645fbc5c3d9dc38f7748f70e0737f37517ee24b9`.
+- Source: `app/src/main/java/io/github/hyeokyoo/tabqp/PortraitGrid.java`.
+- Added `readCurrentPanelItems(Object)`, which reads the outer flow, then the selected inner
+  flow, and validates that its value is a List.
+- Replaced the incorrect one-level state reads in:
+  1. pre-edit portrait layout normalization;
+  2. post-`updateQsPanelItems` layout verification and marker advancement;
+  3. resize-commit geometry diagnostics.
+- Samsung's native `updateQsPanelItems(List)` remains the writer. The module does not replace
+  Samsung's edit, snapshot, drag/drop, resize, or commit implementation.
+
+### Release verification
+
+- Workflow: **Android Release APK**, run **#74**.
+- URL: https://github.com/a231s564d897w/8.5/actions/runs/49191259298
+- Result: **success** for S10e scope guard, JDK/SDK setup, `clean testReleaseUnitTest assembleRelease`,
+  APK signature and certificate verification, manifest/Xposed checks, required DEX checks,
+  and artifact upload.
+- Artifact ID: `16708258707`; ZIP digest:
+  `225c9e2531dcfc5d8837300507bba4acd4faa443527d202f784caf27dddd6ead`.
+- APK SHA-256 (verified against the artifact's embedded checksum):
+  `4cb56de5a5317a6c3028c32321d35083d82f5b306fb642e91627cc8aa4289c6b`.
+- Version remains `0.5.0-s10e`, versionCode `17`, application ID
+  `io.github.hyeokyoo.tabqp`.
+- CI uses a fresh ephemeral signing key for each run. This APK cannot update-install over an APK
+  signed by a different run; uninstall the existing module app first, then reinstall, re-enable
+  the SystemUI scope, and reselect the preferred width. Uninstalling clears module app preferences.
+
+### Verification boundary / current state
+
+- **Implemented:** corrected nested state-flow reads in all three affected paths.
+- **Build-verified:** Release workflow #74 succeeded and its downloaded APK checksum matched.
+- **Not device-verified:** persistence after editing, resizing, leaving/reopening edit mode, reopening
+  Quick Settings, and restarting SystemUI still require an S10e runtime test.
+- Keep the issue **PENDING DEVICE VERIFICATION**; do not mark end-to-end QS persistence complete
+  until the normalized layout and resize spans survive those native commit/reopen checks and the
+  Vector/LSPosed log no longer reports the old `QS panel state is not a list` failure.
