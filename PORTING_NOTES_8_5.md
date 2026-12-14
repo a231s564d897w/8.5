@@ -117,3 +117,40 @@ Do not describe resize or persistence as fixed until the on-device checks pass.
 ## Current test boundary
 
 The UI reskin is a source change until the `main` Release workflow completes and produces an APK. A green CI build verifies compilation, unit tests, configured release checks, signature, manifest, and required DEX classes. It does **not** verify the settings screen on the S10e or prove portrait grid, drag/drop, resize, or persistence behavior. Device verification remains pending until the APK is installed and the procedure in `docs/TESTING.md` is completed.
+
+
+## December 14, 2026 — Material settings Release build and test handoff
+
+### Canonical GitHub state
+
+- Repository: `a231s564d897w/8.5`.
+- Branch: `main`.
+- Code commit used for the built test APK: `ed02fa5acbe36a54d89a54ec2aa0473b8bf297b4`.
+- Commit message: `fix: use exported Material theme color in grid preview`.
+- The recursive `main` tree contains exactly one technical continuity/porting record: this file, `PORTING_NOTES_8_5.md`. No `Tab_Quick_Panel_Fork_Context*.md` files or other duplicate continuity records were present to delete. README files are user-facing documentation; `docs/BUILDING.md` and `docs/TESTING.md` are procedures, not competing histories.
+- Use this repository's live `main` tree and commit history as the sole code authority. Do not revive the old `oqptwx-eng/out` repository reference or superseded local snapshots.
+
+### Successful CI build
+
+- Workflow: **Android Release APK**, run **#71**.
+- Run URL: https://github.com/a231s564d897w/8.5/actions/runs/49187688254
+- Result: **success**.
+- Commit tested: `ed02fa5acbe36a54d89a54ec2aa0473b8bf297b4`.
+- Version: `0.5.0-s10e`, versionCode `17`.
+- Application ID: `io.github.hyeokyoo.tabqp`; minimum SDK: `34`.
+- Passed: S10e scope check; JDK 17 and Android SDK 36 setup; `clean testReleaseUnitTest assembleRelease`; APK signature verification against the one-run temporary signing key; manifest/Xposed metadata checks; entry-point check; required DEX class checks including `GridPreviewView`; artifact upload.
+- Artifact ID: `16707211726`; artifact name: `tab-quick-panel-release-ed02fa5acbe36a54d89a54ec2aa0473b8bf297b4`; CI artifact ZIP digest: `c03b7702f05c72f95a4ac88b82d5d0513a8da278397379ef4cf5a8a63879a259`.
+- Extracted APK SHA-256: `2831a61d8a7ba87d34e12e90cf25b2a25e75f5eeddd7660863b7dc9426a347d6`. The retrieved APK was checked against the checksum file from the CI artifact and matched.
+- The artifact expires 2026-12-28. A fresh CI signing key is generated for every run. To install a later run's APK, uninstall the existing `io.github.hyeokyoo.tabqp` package first; its local preferences are cleared. Re-enable the module/scope and select the column width again.
+
+### CI failures corrected during this integration
+
+- Run #69 stopped at `scripts/check_scope.py`: it still allowed only the old Java source set and required version `0.4.0-s10e`. The new visual-only `GridPreviewView.java` and `0.5.0-s10e` version were added to the guard; AndroidX, Material dependency, and layout checks were added.
+- Run #70 passed the scope guard and reached Java compilation, then failed because Material 1.13.0 does not export `com.google.android.material.R.attr.colorPrimary`. `GridPreviewView` now requests the exported `colorSecondaryContainer` role.
+- Run #71 passed the complete configured build and artifact verification sequence.
+
+### Device verification boundary
+
+The successful CI run proves that this Release APK compiled, passed unit tests and configured structural/signature checks, and was uploaded. It does **not** prove that the settings app was visually exercised on the S10e or that Samsung's Quick Settings grid, resize gestures, commit/persistence, or layout recovery work on-device.
+
+The actual test APK was delivered as `S10e_Quick_Settings_Grid_0.5.0-s10e.apk`; checksum `2831a61d8a7ba87d34e12e90cf25b2a25e75f5eeddd7660863b7dc9426a347d6`. Follow `docs/TESTING.md` for the install procedure and device checks. Do not mark resize persistence or full 4–8-column behavior complete until Vector/LSPosed logs and actual S10e interaction results confirm them.
