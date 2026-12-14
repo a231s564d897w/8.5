@@ -230,3 +230,94 @@ post-update verification, so the sidecar coordinate marker was not advanced.
 - Keep the issue **PENDING DEVICE VERIFICATION**; do not mark end-to-end QS persistence complete
   until the normalized layout and resize spans survive those native commit/reopen checks and the
   Vector/LSPosed log no longer reports the old `QS panel state is not a list` failure.
+
+
+## December 14, 2026 — durable portrait layout save tracking
+
+### What the previous implementation failed to distinguish
+
+The fix at `645fbc5` corrected the nested StateFlow read, but the following implementation still
+advanced the module's column-width sidecar after verifying only Samsung's in-memory selected
+`List<QSPanelItem>`. That is not durable persistence. Samsung's `updateQsPanelItems(List)`
+updates the selected inner StateFlow; durable storage occurs later through
+`SaveEventCoordinatorImpl.saveTiles`, conversion to `GridTileData`, and the
+`PreferenceDataSourceImpl` Preferences DataStore collector.
+
+### Implemented source changes
+
+- Main implementation: `app/src/main/java/io/github/hyeokyoo/tabqp/PortraitGrid.java`.
+- Persistence hook installation is required by `PortraitGrid.install()`; failure aborts the
+  combined grid feature before resize-limit hooks are installed.
+- `SaveEventCoordinatorImpl.saveTiles(ScreenType, List<QSPanelItem>, ContinuationImpl)` captures
+  the portrait runtime geometry submitted to Samsung's save coordinator.
+- `PreferenceDataSourceImpl$syncWithDataStore$3.emit(Pair, Continuation)` observes the matching
+  portrait `List<GridTileData>`. Its continuation is wrapped so a suspended DataStore edit is
+  acknowledged only after successful coroutine completion; a non-suspending completion is
+  handled on method return.
+- Runtime `QSPanelItem` geometry (`spanOffset`, `spanWidth`, `spanHeight`) is matched against
+  the persisted `GridTileData` geometry (`spanX`, `spanY`, `spanWidth`, `spanHeight`). The
+  order-independent signature preserves duplicate rectangles and rejects invalid horizontal
+  bounds. A mismatch, failed edit, or missing confirmation does not advance the marker.
+- Pending acknowledgements are bounded to 16 entries with a 120-second expiry. The marker is
+  committed only after matching persisted geometry is acknowledged by the DataStore edit.
+- `runtimeLayoutColumns` is separate from the durable sidecar. Normalization may update the
+  runtime coordinate frame, but logs explicitly state that the durable marker is still waiting.
+- The sidecar is now `tabqp_portrait_layout_columns_v3`. It deliberately ignores v2, because
+  earlier builds could write v2 after an in-memory update without waiting for Samsung's DataStore
+  operation. The first v3 run therefore assumes the stock four-column baseline; existing
+  coordinates already extending beyond that baseline are preserved by the normalizer's
+  expanded-coordinate handling.
+- `GridColumns.geometrySignature` is a pure helper covered by unit tests for order independence,
+  invalid/out-of-bounds geometry, geometry changes, and empty layouts.
+- `MainHook` installs `PortraitGrid` and `PortraitResizeLimits` in one guarded operation. If
+  the required grid/persistence contract cannot be installed, resize limits are not left active
+  by themselves.
+- The Release scope checker now guards the DataStore hook, v3 marker, atomic installation, and
+  the geometry regression tests so these core persistence requirements cannot silently disappear.
+
+### Samsung native save boundary confirmed in the supplied SystemUI DEX
+
+`QuickSettingSceneViewModel.commitDataChanged` invokes `SaveEventCoordinatorImpl.saveTiles`
+for the grid-data subset, then performs Samsung's separate dynamic-tile position handling.
+The DataStore flow emits a `Pair<ScreenType, List<GridTileData>>` for the per-screen list; its
+collector calls `PreferencesKt.edit`. The module matches that saved geometry and waits for the
+edit coroutine to finish successfully. Dynamic entries handled outside `saveTiles` are not
+mistaken for `GridTileData` records in the geometry signature.
+
+### Release verification
+
+- Version: `0.5.1-s10e`, versionCode `18`, application ID
+  `io.github.hyeokyoo.tabqp`.
+- Source commit built: `4ffe6f42ce882b204c723fe2c72cb540c40019da`.
+- Android Release APK workflow run **#84**:
+  https://github.com/a231s564d897w/8.5/actions/runs/49200234579
+- Result: **success**. The S10e scope guard, `clean testReleaseUnitTest assembleRelease`, APK
+  signature/certificate validation, manifest/Xposed checks, required DEX checks, and artifact
+  upload all completed.
+- Artifact ID: `16712401154`.
+- Artifact ZIP digest:
+  `036661e1773852d74639b80f27aa41a7569693db4171424328a62042880e71ae`.
+- APK SHA-256, checked against the checksum embedded in the downloaded artifact:
+  `2236cfb9631a32fb259b9005a6b1154782de11a19e8e4337524c3ff2d794485a`.
+- Artifact name:
+  `tab-quick-panel-release-4ffe6f42ce882b204c723fe2c72cb540c40019da`.
+- CI generates a new ephemeral signing certificate on every run. Uninstall the previous
+  `io.github.hyeokyoo.tabqp` package before installing this APK; reinstalling also clears the
+  module app's preferences, so re-enable its SystemUI scope and reselect the desired width.
+
+### Device verification boundary
+
+- **Implemented:** nested selected-state read; separation of runtime and durable column markers;
+  matching of runtime and persisted geometry; acknowledgement only after successful DataStore edit;
+  marker version rollover; guarded hook installation; geometry regression tests and CI scope guards.
+- **Build-verified:** Release run #84 succeeded and the downloaded APK checksum matched its
+  embedded checksum.
+- **Not device-verified:** no S10e runtime test has yet demonstrated that the queue and confirmation
+  messages occur for an actual edit, or that tile moves and resized spans survive editor exit,
+  reopen, Quick Settings reopen, and SystemUI restart.
+- Expected diagnostics:
+  - `portrait layout save queued for DataStore: ...`
+  - `portrait durable layout save confirmed by DataStore: ...`
+- An in-memory normalization or queued-save message alone is not durable-save proof. Keep this
+  task **PENDING DEVICE VERIFICATION** until the saved layout survives the complete device test
+  procedure in `docs/TESTING.md`.
