@@ -364,35 +364,14 @@ final class PortraitGrid {
                     geometry[i][0] = (int) (offset >> 32);
                     geometry[i][1] = (int) offset;
                 }
-                geometry[i][2] = XposedHelpers.getIntField(item,
-                        persistedGridTileData ? "spanWidth" : "spanWidth");
-                geometry[i][3] = XposedHelpers.getIntField(item,
-                        persistedGridTileData ? "spanHeight" : "spanHeight");
+                geometry[i][2] = XposedHelpers.getIntField(item, "spanWidth");
+                geometry[i][3] = XposedHelpers.getIntField(item, "spanHeight");
             }
-            return geometrySignature(geometry, columns);
+            return GridColumns.geometrySignature(geometry, columns);
         } catch (Throwable t) {
             Util.log("portrait layout signature extraction failed: " + t);
             return null;
         }
-    }
-
-    /** Pure, order-independent signature used to match runtime QSPanelItem and saved GridTileData geometry. */
-    static String geometrySignature(int[][] geometry, int columns) {
-        if (geometry == null || columns < GridColumns.MIN || columns > GridColumns.MAX) return null;
-        ArrayList<String> rectangles = new ArrayList<>(geometry.length);
-        for (int[] rect : geometry) {
-            if (rect == null || rect.length != 4) return null;
-            int x = rect[0], y = rect[1], width = rect[2], height = rect[3];
-            if (x < 0 || y < 0 || width < 1 || height < 1
-                    || (long) x + width > columns) return null;
-            rectangles.add(x + "," + y + "," + width + "," + height);
-        }
-        Collections.sort(rectangles);
-        StringBuilder signature = new StringBuilder().append(rectangles.size()).append(':');
-        for (String rectangle : rectangles) {
-            signature.append(rectangle).append(';');
-        }
-        return signature.toString();
     }
 
     private static final class PendingLayoutSave {
