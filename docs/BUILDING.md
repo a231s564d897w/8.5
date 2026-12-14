@@ -6,7 +6,7 @@
 - Android SDK platform 36.
 - Android Build Tools 36.0.0 (or set `ANDROID_BUILD_TOOLS` to another compatible version).
 - Python 3 for the project-scope check.
-- `curl`, `git`, and `base64` for retrieving and pinning the fixed signing identity.
+- `git` for checking the pinned signing identity.
 
 ## Build and sign locally
 
@@ -17,7 +17,7 @@ python3 scripts/check_scope.py
 bash scripts/build-release.sh
 ```
 
-The script builds the Release variant, fetches the same generic AOSP development `testkey` on every run, verifies both downloaded files against pinned AOSP Git blob IDs, signs the APK using Android `apksigner`, verifies the resulting certificate fingerprint, and writes:
+The script builds the Release variant, uses the same checked-in generic AOSP development `testkey` on every run, verifies both files against pinned AOSP Git blob IDs, signs the APK using Android `apksigner`, verifies the resulting certificate fingerprint, and writes:
 
 `app/build/outputs/apk/release/app-release.apk`
 
@@ -31,7 +31,7 @@ The module uses the generic Android Open Source Project `testkey` from:
 
 `platform/build/target/product/security/testkey.x509.pem`
 
-The private-key and certificate Git blob IDs are pinned in the workflow and local script. The certificate SHA-256 fingerprint is:
+The public development private-key file and certificate are checked in under `ci/signing/`; their Git blob IDs are pinned in the workflow and local script. The certificate SHA-256 fingerprint is:
 
 `A4:0D:A8:0A:59:D1:70:CA:A9:50:CF:15:C1:8C:45:4D:47:A3:9B:26:98:9D:8B:64:0E:CD:74:5B:A7:1B:F5:DC`
 

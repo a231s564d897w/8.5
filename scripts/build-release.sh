@@ -16,12 +16,10 @@ if [[ ! -x "$APKSIGNER" ]]; then
     echo "Missing apksigner: $APKSIGNER" >&2
     exit 2
 fi
-command -v curl >/dev/null
 command -v base64 >/dev/null
 command -v git >/dev/null
 command -v sha256sum >/dev/null
 
-AOSP_SECURITY_BASE="https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security"
 EXPECTED_KEY_BLOB="586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3"
 EXPECTED_CERT_BLOB="e242d83e2bf72169ab0abd5280d4d455caef71eb"
 EXPECTED_CERT_SHA="a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
@@ -33,17 +31,7 @@ APK_UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
 APK_SIGNED="app/build/outputs/apk/release/app-release.apk"
 test -s "$APK_UNSIGNED"
 
-KEY_DIR="$(mktemp -d)"
-trap 'rm -rf "$KEY_DIR"' EXIT
-
-curl --fail --silent --show-error --location --retry 3 \
-    "$AOSP_SECURITY_BASE/testkey.pk8?format=TEXT" \
-    | base64 --decode > "$KEY_DIR/testkey.pk8"
-curl --fail --silent --show-error --location --retry 3 \
-    "$AOSP_SECURITY_BASE/testkey.x509.pem?format=TEXT" \
-    | base64 --decode > "$KEY_DIR/testkey.x509.pem"
-chmod 600 "$KEY_DIR/testkey.pk8"
-chmod 644 "$KEY_DIR/testkey.x509.pem"
+KEY_DIR="$ROOT/ci/signing"
 
 ACTUAL_KEY_BLOB="$(git hash-object "$KEY_DIR/testkey.pk8")"
 ACTUAL_CERT_BLOB="$(git hash-object "$KEY_DIR/testkey.x509.pem")"

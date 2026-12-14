@@ -437,3 +437,14 @@ Android package replacement requires the same signing certificate as the install
 - This signing workflow/script change is source-prepared and must pass the next Release run.
 - Do not provide an unsigned APK. The workflow must fail if key download, Git blob validation, APK signing, or certificate fingerprint verification fails.
 - Grid behavior remains OPEN / PENDING DEVICE VERIFICATION; signing fixes installation only and does not establish that the 5–8-column or Multi-SIM behavior now works on-device.
+
+
+### Offline signing refinement — December 14, 2026
+
+Run #87 entered the combined build/sign step but did not expose updated job logs or advance to artifact upload during the observed period. To eliminate the Gitiles fetch as a possible runner/network dependency, the exact official AOSP test-key files are now checked into `ci/signing/`. They are the same public AOSP development pair already verified locally against Gitiles:
+
+- `aosp-testkey.pk8`: `586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3`
+- `aosp-testkey.x509.pem`: `e242d83e2bf72169ab0abd5280d4d455caef71eb`
+- Certificate SHA-256 remains `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`.
+
+CI and local builds now read the same checked-in files, verify both Git object IDs with `git hash-object`, and sign with `apksigner`. No network fetch, keystore, secret, or per-run key generation is required. The key's public/test-only security limitation is unchanged.

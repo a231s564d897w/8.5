@@ -44,7 +44,6 @@ jobs:
         id: package
         shell: bash
         env:
-          AOSP_SECURITY_BASE: "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security"
           AOSP_TESTKEY_PK8_BLOB: "586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3"
           AOSP_TESTKEY_CERT_BLOB: "e242d83e2bf72169ab0abd5280d4d455caef71eb"
           AOSP_TESTKEY_CERT_SHA256: "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
@@ -61,14 +60,9 @@ jobs:
           # This is the fixed generic AOSP development test key, not a per-run generated key.
           # Its public/test status is deliberate for this personal module; all builds use the
           # same certificate so Android accepts in-place updates between runs.
-          KEY_DIR="${RUNNER_TEMP}/tabqp-aosp-testkey"
-          mkdir -p "$KEY_DIR"
-          curl --fail --silent --show-error --location --retry 3 \
-            "$AOSP_SECURITY_BASE/testkey.pk8?format=TEXT" \
-            | base64 --decode > "$KEY_DIR/testkey.pk8"
-          curl --fail --silent --show-error --location --retry 3 \
-            "$AOSP_SECURITY_BASE/testkey.x509.pem?format=TEXT" \
-            | base64 --decode > "$KEY_DIR/testkey.x509.pem"
+          KEY_DIR="ci/signing"
+          cp ci/signing/aosp-testkey.pk8 "$KEY_DIR/testkey.pk8"
+          cp ci/signing/aosp-testkey.x509.pem "$KEY_DIR/testkey.x509.pem"
           chmod 600 "$KEY_DIR/testkey.pk8"
           chmod 644 "$KEY_DIR/testkey.x509.pem"
 

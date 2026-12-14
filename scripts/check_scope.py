@@ -161,6 +161,10 @@ if not (ROOT / "app/src/main/res/layout/activity_settings.xml").is_file():
 if "keystore.properties" in gradle or "Properties()" in gradle:
     errors.append("Persistent keystore.properties signing support must not be present.")
 
+for relative in ("ci/signing/aosp-testkey.pk8", "ci/signing/aosp-testkey.x509.pem"):
+    if not (ROOT / relative).is_file():
+        errors.append(f"Pinned AOSP signing file is missing: {relative}")
+
 workflow = (ROOT / ".github/workflows/android-release.yml").read_text(encoding="utf-8")
 build_script = (ROOT / "scripts/build-release.sh").read_text(encoding="utf-8")
 for required in (
@@ -168,6 +172,8 @@ for required in (
     "AOSP_TESTKEY_CERT_BLOB",
     '"$APKSIGNER" sign',
     "app-release-unsigned.apk",
+    "ci/signing/aosp-testkey.pk8",
+    "ci/signing/aosp-testkey.x509.pem",
 ):
     if required not in workflow:
         errors.append(f"Fixed AOSP signing workflow is missing: {required}")
@@ -176,6 +182,7 @@ for required in (
     "EXPECTED_CERT_BLOB",
     '"$APKSIGNER" sign',
     "git hash-object",
+    'KEY_DIR="$ROOT/ci/signing"',
 ):
     if required not in build_script:
         errors.append(f"Local AOSP signing script is missing: {required}")

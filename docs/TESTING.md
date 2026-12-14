@@ -63,7 +63,7 @@ Landscape is out of scope. Confirm portrait hooks do not run in landscape and th
 
 ## Signing/update behavior
 
-All builds use the same pinned AOSP generic development `testkey`. The workflow verifies the private-key/certificate blob IDs and the APK certificate fingerprint before upload. No per-build key is generated. One migration from the previous discarded per-run signer is necessary; later same-key APKs must update in place without uninstalling or re-toggling the module.
+All builds use the same pinned AOSP generic development `testkey`. The workflow verifies the checked-in private-key/certificate blob IDs and the APK certificate fingerprint before upload. No per-build key is generated. One migration from the previous discarded per-run signer is necessary; later same-key APKs must update in place without uninstalling or re-toggling the module.
 
 The AOSP test key is publicly known and development-only. It is suitable only for this personal development build, not a production/public app.
 
