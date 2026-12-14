@@ -150,7 +150,6 @@ for required in (
     'versionCode = 19',
     'versionName = "0.5.2-s10e"',
     'implementation("com.google.android.material:material:1.13.0")',
-    "TABQP_KEYSTORE_PATH",
     'testImplementation("junit:junit:4.13.2")',
 ):
     if required not in gradle:
@@ -162,10 +161,30 @@ if not (ROOT / "app/src/main/res/layout/activity_settings.xml").is_file():
 if "keystore.properties" in gradle or "Properties()" in gradle:
     errors.append("Persistent keystore.properties signing support must not be present.")
 
-for path in (ROOT / ".github/workflows/android-release.yml", ROOT / "scripts/build-release.sh"):
-    signing_script = path.read_text(encoding="utf-8")
+workflow = (ROOT / ".github/workflows/android-release.yml").read_text(encoding="utf-8")
+build_script = (ROOT / "scripts/build-release.sh").read_text(encoding="utf-8")
+for required in (
+    "AOSP_TESTKEY_PK8_BLOB",
+    "AOSP_TESTKEY_CERT_BLOB",
+    '"$APKSIGNER" sign',
+    "app-release-unsigned.apk",
+):
+    if required not in workflow:
+        errors.append(f"Fixed AOSP signing workflow is missing: {required}")
+for required in (
+    "EXPECTED_KEY_BLOB",
+    "EXPECTED_CERT_BLOB",
+    "apksigner sign",
+    "git hash-object",
+):
+    if required not in build_script:
+        errors.append(f"Local AOSP signing script is missing: {required}")
+for path, signing_script in (
+    (ROOT / ".github/workflows/android-release.yml", workflow),
+    (ROOT / "scripts/build-release.sh", build_script),
+):
     if "keytool -genkeypair" in signing_script or "openssl rand -hex" in signing_script:
-        errors.append(f"Signing key generation is forbidden in {path.relative_to(ROOT)}.")
+        errors.append(f"Per-build signing key generation is forbidden in {path.relative_to(ROOT)}.")
 
 if errors:
     print("S10e project-scope check failed:", file=sys.stderr)

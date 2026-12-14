@@ -40,72 +40,55 @@ jobs:
       - name: Install Android 36 SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build and inspect release APK
+      - name: Build, sign with fixed Android test key, and inspect
         id: package
         shell: bash
         env:
-          TABQP_KEYSTORE_BASE64: ${{ secrets.TABQP_KEYSTORE_BASE64 }}
-          TABQP_KEYSTORE_PASSWORD: ${{ secrets.TABQP_KEYSTORE_PASSWORD }}
-          TABQP_KEY_ALIAS: ${{ secrets.TABQP_KEY_ALIAS }}
-          TABQP_KEY_PASSWORD: ${{ secrets.TABQP_KEY_PASSWORD }}
-          TABQP_EXPECTED_CERT_SHA256: ${{ vars.TABQP_CERT_SHA256 }}
+          AOSP_SECURITY_BASE: "https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security"
+          AOSP_TESTKEY_PK8_BLOB: "586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3"
+          AOSP_TESTKEY_CERT_BLOB: "e242d83e2bf72169ab0abd5280d4d455caef71eb"
+          AOSP_TESTKEY_CERT_SHA256: "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
         run: |
           set -Eeuo pipefail
           chmod +x ./gradlew
 
-          APK_SIGNED="app/build/outputs/apk/release/app-release.apk"
+          ./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease
+
           APK_UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
-          SIGNING_STATE="unsigned"
+          APK_SIGNED="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK_UNSIGNED"
 
-          if [[ -n "${TABQP_KEYSTORE_BASE64:-}" || -n "${TABQP_KEYSTORE_PASSWORD:-}" \
-              || -n "${TABQP_KEY_ALIAS:-}" || -n "${TABQP_KEY_PASSWORD:-}" ]]; then
-            for name in TABQP_KEYSTORE_BASE64 TABQP_KEYSTORE_PASSWORD TABQP_KEY_ALIAS TABQP_KEY_PASSWORD; do
-              if [[ -z "${!name:-}" ]]; then
-                echo "::error::Stable signing is partially configured. Set all four TABQP_* secrets."
-                exit 1
-              fi
-            done
+          # This is the fixed generic AOSP development test key, not a per-run generated key.
+          # Its public/test status is deliberate for this personal module; all builds use the
+          # same certificate so Android accepts in-place updates between runs.
+          KEY_DIR="${RUNNER_TEMP}/tabqp-aosp-testkey"
+          mkdir -p "$KEY_DIR"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$AOSP_SECURITY_BASE/testkey.pk8?format=TEXT" \
+            | base64 --decode > "$KEY_DIR/testkey.pk8"
+          curl --fail --silent --show-error --location --retry 3 \
+            "$AOSP_SECURITY_BASE/testkey.x509.pem?format=TEXT" \
+            | base64 --decode > "$KEY_DIR/testkey.x509.pem"
+          chmod 600 "$KEY_DIR/testkey.pk8"
+          chmod 644 "$KEY_DIR/testkey.x509.pem"
 
-            # Materialize the user's existing signing key; never generate a new one.
-            KEYSTORE="${RUNNER_TEMP}/tabqp-existing-release-keystore.p12"
-            printf '%s' "$TABQP_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
-            chmod 600 "$KEYSTORE"
+          ACTUAL_KEY_BLOB="$(git hash-object "$KEY_DIR/testkey.pk8")"
+          ACTUAL_CERT_BLOB="$(git hash-object "$KEY_DIR/testkey.x509.pem")"
+          [[ "$ACTUAL_KEY_BLOB" == "$AOSP_TESTKEY_PK8_BLOB" ]]
+          [[ "$ACTUAL_CERT_BLOB" == "$AOSP_TESTKEY_CERT_BLOB" ]]
 
-            export TABQP_KEYSTORE_PATH="$KEYSTORE"
-            ./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease
-            APK="$APK_SIGNED"
-            SIGNING_STATE="signed"
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --key "$KEY_DIR/testkey.pk8" \
+            --cert "$KEY_DIR/testkey.x509.pem" \
+            --out "$APK_SIGNED" \
+            "$APK_UNSIGNED"
+          test -s "$APK_SIGNED"
 
-            APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
-            "$APKSIGNER" verify --verbose --print-certs "$APK" > "${RUNNER_TEMP}/apksigner-verify.txt"
-
-            EXPECTED_CERT_SHA="$(keytool -exportcert \
-              -storetype PKCS12 -keystore "$KEYSTORE" \
-              -storepass "$TABQP_KEYSTORE_PASSWORD" -alias "$TABQP_KEY_ALIAS" \
-              | sha256sum | awk '{print tolower($1)}')"
-            ACTUAL_CERT_SHA="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-              "${RUNNER_TEMP}/apksigner-verify.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-
-            if [[ -z "$ACTUAL_CERT_SHA" || "$ACTUAL_CERT_SHA" != "$EXPECTED_CERT_SHA" ]]; then
-              echo "::error::APK signer does not match the existing configured keystore."
-              exit 1
-            fi
-            if [[ -n "${TABQP_EXPECTED_CERT_SHA256:-}" \
-              && "$ACTUAL_CERT_SHA" != "$(printf '%s' "$TABQP_EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')" ]]; then
-              echo "::error::APK certificate differs from TABQP_CERT_SHA256."
-              exit 1
-            fi
-          else
-            ./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease
-            APK="$APK_UNSIGNED"
-            if [[ ! -s "$APK" ]]; then
-              echo "::error::Unsigned release APK was not produced."
-              exit 1
-            fi
-            echo "::warning::No persistent signing keystore is configured. This artifact is unsigned and cannot be installed."
-          fi
-
-          test -s "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_SIGNED" > "${RUNNER_TEMP}/apksigner-verify.txt"
+          ACTUAL_CERT_SHA="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+            "${RUNNER_TEMP}/apksigner-verify.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$ACTUAL_CERT_SHA" == "$AOSP_TESTKEY_CERT_SHA256" ]]
 
           APKANALYZER="$(command -v apkanalyzer || true)"
           if [[ -z "$APKANALYZER" ]]; then
@@ -116,11 +99,11 @@ jobs:
             exit 1
           fi
 
-          APP_ID="$("$APKANALYZER" manifest application-id "$APK")"
-          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK")"
-          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK")"
-          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
-          DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$APK" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK_SIGNED")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK_SIGNED")"
+          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK_SIGNED")"
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK_SIGNED")"
+          DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$APK_SIGNED" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
           [[ "$APP_ID" == "io.github.hyeokyoo.tabqp" ]]
           [[ "$VERSION_CODE" == "19" ]]
@@ -128,15 +111,15 @@ jobs:
           [[ "$MIN_SDK" == "34" ]]
           [[ "$DEBUGGABLE" == "false" ]]
 
-          "$APKANALYZER" manifest print "$APK" > "${RUNNER_TEMP}/manifest.xml"
+          "$APKANALYZER" manifest print "$APK_SIGNED" > "${RUNNER_TEMP}/manifest.xml"
           grep -Fq 'android:name="xposedmodule"' "${RUNNER_TEMP}/manifest.xml"
           grep -Fq 'android:name="xposedminversion"' "${RUNNER_TEMP}/manifest.xml"
           grep -Fq 'android:name="xposedsharedprefs"' "${RUNNER_TEMP}/manifest.xml"
 
-          XPOSED_ENTRY="$(unzip -p "$APK" assets/xposed_init | tr -d '\r\n')"
+          XPOSED_ENTRY="$(unzip -p "$APK_SIGNED" assets/xposed_init | tr -d '\r\n')"
           [[ "$XPOSED_ENTRY" == "io.github.hyeokyoo.tabqp.MainHook" ]]
 
-          "$APKANALYZER" dex packages --defined-only "$APK" > "${RUNNER_TEMP}/dex-packages.txt"
+          "$APKANALYZER" dex packages --defined-only "$APK_SIGNED" > "${RUNNER_TEMP}/dex-packages.txt"
           for required_class in MainHook PortraitGrid PortraitResizeLimits GridColumns SettingsActivity GridPreviewView; do
             if ! grep -Fq "$required_class" "${RUNNER_TEMP}/dex-packages.txt"; then
               echo "::error::Required module class is missing from the APK: $required_class"
@@ -144,9 +127,9 @@ jobs:
             fi
           done
 
-          sha256sum "$APK" > "${APK}.sha256"
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          echo "signing_state=$SIGNING_STATE" >> "$GITHUB_OUTPUT"
+          sha256sum "$APK_SIGNED" > "${APK_SIGNED}.sha256"
+          echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
+          echo "signing_state=aosp-testkey" >> "$GITHUB_OUTPUT"
 
           {
             echo "## Release APK verification"
@@ -157,21 +140,17 @@ jobs:
             echo "- Minimum SDK: $MIN_SDK"
             echo "- Debuggable: $DEBUGGABLE"
             echo "- Xposed entry point: $XPOSED_ENTRY"
-            if [[ "$SIGNING_STATE" == "signed" ]]; then
-              echo "- Signature: verified against the pre-existing configured keystore"
-              echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
-              echo "- No signing key was generated"
-            else
-              echo "- Signature: unsigned; not installable"
-              echo "- No signing key was generated"
-              echo "- Configure TABQP_KEYSTORE_BASE64, TABQP_KEYSTORE_PASSWORD, TABQP_KEY_ALIAS, and TABQP_KEY_PASSWORD to produce an update-installable APK"
-            fi
+            echo "- Signature: verified with the fixed generic AOSP development test key"
+            echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
+            echo "- AOSP test-key blob IDs verified: $ACTUAL_KEY_BLOB / $ACTUAL_CERT_BLOB"
+            echo "- No per-run signing key was generated; all builds use the same signing identity"
+            echo "- Security note: the generic AOSP test key is public and development-only, not suitable for a production/public release"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload release APK and checksum
+      - name: Upload signed release APK and checksum
         uses: actions/upload-artifact@v7
         with:
-          name: tab-quick-panel-${{ steps.package.outputs.signing_state }}-${{ github.sha }}
+          name: tab-quick-panel-aosp-testkey-${{ github.sha }}
           path: |
             ${{ steps.package.outputs.apk }}
             ${{ steps.package.outputs.apk }}.sha256

@@ -403,3 +403,37 @@ From Vector-logs-release-20261214-121950.zip:
 - No `TABQP_KEYSTORE_*` signing secrets were configured. The workflow generated no key and uploaded `app-release-unsigned.apk`. **This artifact is not installable.**
 - No S10e device test was performed. The before-publisher GridStore correction, Quick Tile Box outer span, Multi-SIM resize affordance/range, dynamic span sidecar, and persistence after SystemUI restart remain **PENDING DEVICE VERIFICATION**.
 - Signing policy is now stable: supply an already-existing PKCS#12 signing identity through GitHub Actions secrets. After a one-time migration from the old discarded per-run signer, subsequent same-certificate APKs can update in place without reinstalling or re-enabling the module. No replacement key was generated.
+
+
+## December 14, 2026 — signing workaround after INSTALL_PARSE_FAILED_NO_CERTIFICATES
+
+### Cause
+
+Run #85 produced `app-release-unsigned.apk` because no persistent keystore secrets were configured. Android rejected it with `INSTALL_PARSE_FAILED_NO_CERTIFICATES`; the artifact had no APK signing certificate. This was expected from the unsigned workflow path and was not a SystemUI/LSPosed runtime failure.
+
+### Fixed-signing workaround
+
+To avoid requiring the user to create/configure/store a signing keystore, CI and local builds now use the same generic AOSP development `testkey` on every run:
+
+- Source: `https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.pk8?format=TEXT`
+- Certificate: `https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security/testkey.x509.pem?format=TEXT`
+- PKCS#8 private-key Git blob ID: `586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3`
+- X.509 certificate Git blob ID: `e242d83e2bf72169ab0abd5280d4d455caef71eb`
+- Certificate SHA-256: `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`
+
+The workflow downloads both files, decodes the Gitiles base64 responses, verifies the exact Git blob IDs with `git hash-object`, signs the APK using `apksigner --key ... --cert ...`, and verifies the output APK fingerprint before upload. Local `scripts/build-release.sh` uses the exact same pinned inputs and checks. This provides a fixed signing identity without generating or storing a new key in this repository or requiring GitHub secrets.
+
+### Security qualification
+
+AOSP explicitly documents these generic test keys as publicly known development keys and says they must not be treated as production release keys. Anyone with the public test-key pair can produce an APK bearing the same signer. This workaround is selected only for this user's personal development module to avoid per-run signing churn; do not reuse this identity for a production/public application. The blob ID and certificate fingerprint checks prevent silent key rotation.
+
+### Update behavior
+
+Android package replacement requires the same signing certificate as the installed app. Previous CI runs generated different temporary signing identities and discarded the private keys. One uninstall/reinstall to migrate from that old signer to the fixed AOSP testkey may therefore be unavoidable. After the first successful install of the fixed-signer build, subsequent workflow runs will sign with the same certificate and should update in place, preserving app data, settings, and LSPosed/Vector enablement. No further routine uninstall/reinstall is intended.
+
+### Current build status
+
+- Build version remains `0.5.2-s10e`, versionCode 19; run #85's unsigned artifact was never installable.
+- This signing workflow/script change is source-prepared and must pass the next Release run.
+- Do not provide an unsigned APK. The workflow must fail if key download, Git blob validation, APK signing, or certificate fingerprint verification fails.
+- Grid behavior remains OPEN / PENDING DEVICE VERIFICATION; signing fixes installation only and does not establish that the 5–8-column or Multi-SIM behavior now works on-device.

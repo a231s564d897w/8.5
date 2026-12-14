@@ -10,11 +10,10 @@ The module scope is only `com.android.systemui`. It modifies the portrait Quick 
 
 1. Open the [Android Release APK workflow](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml) for the repository.
 2. Select the latest successful `main` run for the commit being tested.
-3. Inspect the workflow summary and artifact name.
-4. **Do not install an artifact labelled unsigned.** It is build-verified only and cannot be installed.
-5. For a signed artifact, verify its embedded SHA-256 file before installation.
-6. The prior CI builds used deleted per-run signing keys. Migrating from the currently installed old signer to an existing persistent signer requires one final uninstall/reinstall; this is unavoidable because the old private key no longer exists.
-7. After that migration, use only APKs signed with the same persistent key. They update in place; do not uninstall, clear app data, re-grant permissions, or retoggle the LSPosed/Vector module for every build.
+3. Download the artifact named `tab-quick-panel-aosp-testkey-<commit>`.
+4. Verify the APK checksum included in the artifact.
+5. The old CI releases had per-run certificates whose private keys are no longer available. The first install signed with the fixed AOSP testkey must replace the older installed package once; uninstall the old package only for this one-time signer migration.
+6. After installing that fixed-signer build, later releases use the same certificate and update in place. Do not uninstall, clear app data, re-grant permissions, or retoggle LSPosed/Vector for routine builds.
 
 ## Check the Material settings screen
 
@@ -62,33 +61,14 @@ Attempt a placement Samsung rejects. Confirm Samsung restores the original layou
 
 Landscape is out of scope. Confirm portrait hooks do not run in landscape and the stock landscape panel remains unchanged.
 
-## What the December 14, 2026 Vector export established
+## Signing/update behavior
 
-The file `Vector-logs-release-20261214-121950.zip` shows these distinct facts:
+All builds use the same pinned AOSP generic development `testkey`. The workflow verifies the private-key/certificate blob IDs and the APK certificate fingerprint before upload. No per-build key is generated. One migration from the previous discarded per-run signer is necessary; later same-key APKs must update in place without uninstalling or re-toggling the module.
 
-- The module loaded in the main `com.android.systemui` process, with the module enabled and SystemUI scoped.
-- The expanded grid/edit-focus models were set to five columns.
-- Samsung's GridStore publisher continued supplying four columns. The old module widened GridStore after that publication, producing repeated `4xN -> 5xN` messages. The source change now corrects the IntSize argument before Samsung's publisher runs.
-- Samsung's `PreferenceDataSource` preprocessor still emitted the outer `QuickTileBox` with `spanWidth=4`.
-- The dynamic tile status listed `MULTISIM_PREFERRED_BAR`; its preprocessed `MultiSIMPreferred` item also remained `spanWidth=4`.
-- The ordinary saved portrait list did write five-column data. At 12:19:42, Samsung logged `saveInDataStore PORTRAIT` with Media Player, Brightness, and Volume items all at `spanWidth=5`. The DataStore collector completion followed immediately. This is evidence of that ordinary DataStore write, **not** evidence that the separate Quick Tile Box and Multi-SIM widths were saved there.
-- The ordinary `gridTiles_PORTRAIT` value did not contain the Quick Tile Box or the dynamic Multi-SIM item. They are produced through separate preprocessing/dynamic-tile paths.
-- The old scaler's Quick Tile Box special case compared the wrapper `QSPanelItem` class to `QuickTileBox`, so it never matched the wrapped item. This is corrected by checking the item's `gridTileItem`.
-- Multi-SIM appeared in resize diagnostics at width five, but Samsung rebuilt it at width four afterward. The old constructor-span override therefore did not persist a user-selected dynamic span.
-
-## Implemented source corrections in 0.5.2-s10e
-
-- Correct the selected column count in the QuickSettingTileGrid IntSize argument before Samsung publishes it to GridStore.
-- Identify Quick Tile Box through its wrapped `gridTileItem`, and enforce selected outer width on normal list updates and before the edit snapshot.
-- Give Multi-SIM a small SystemUI-side span record because Samsung rebuilds it as a dynamic tile outside `gridTiles_PORTRAIT`.
-- Restore that Multi-SIM span on list updates and use it for the model's default span. Save it only when a resize commit actually changes the Multi-SIM width.
-- Expose a 3-column minimum through Multi-SIM's SpanSizeConstraints when its stock minimum is otherwise locked at the selected maximum; allow its validator to apply both shrink and expand results. Other tile types retain their existing minimum/validator behavior.
-- Cover the concrete Multi-SIM class and its superclass declarations for `isResizeEnabled`, plus its resize constraint and validation paths.
-
-These are source changes, not yet S10e runtime proof. The next test must verify that the pre-publisher correction stops the repeated four-column source, that Quick Tile Box remains full-width, and that Multi-SIM visibly exposes and retains a chosen width.
+The AOSP test key is publicly known and development-only. It is suitable only for this personal development build, not a production/public app.
 
 ## Result recording
 
-For each run, record the commit SHA, CI run, APK SHA-256, selected width, operation, observed result, and relevant Vector/LSPosed excerpt. Redact personal identifiers before sharing.
+For each run, record the commit SHA, workflow run, APK SHA-256, selected width, operation, observed result, and relevant Vector/LSPosed excerpt. Redact personal identifiers before sharing.
 
 Do not label the feature fixed until 4–8-column geometry, movement, add/remove, Quick Tile Box width, Multi-SIM resize affordance, resize persistence, editor reopen, and SystemUI restart all pass on the S10e.

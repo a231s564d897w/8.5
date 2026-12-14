@@ -2,22 +2,6 @@ plugins {
     id("com.android.application")
 }
 
-val releaseKeystorePath = System.getenv("TABQP_KEYSTORE_PATH")
-val releaseStorePassword = System.getenv("TABQP_KEYSTORE_PASSWORD")
-val releaseKeyAlias = System.getenv("TABQP_KEY_ALIAS")
-val releaseKeyPassword = System.getenv("TABQP_KEY_PASSWORD")
-
-val signingValues = listOf(
-    releaseKeystorePath,
-    releaseStorePassword,
-    releaseKeyAlias,
-    releaseKeyPassword
-)
-val signingRequested = signingValues.any { !it.isNullOrBlank() }
-require(!signingRequested || signingValues.all { !it.isNullOrBlank() }) {
-    "Stable release signing requires an existing TABQP_KEYSTORE_PATH and all TABQP_KEY_* environment variables."
-}
-
 android {
     namespace = "io.github.hyeokyoo.tabqp"
     compileSdk = 36
@@ -30,23 +14,9 @@ android {
         versionName = "0.5.2-s10e"
     }
 
-    signingConfigs {
-        create("release") {
-            if (signingRequested) {
-                storeFile = file(releaseKeystorePath!!)
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
-            }
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (signingRequested) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
 

@@ -16,55 +16,57 @@ if [[ ! -x "$APKSIGNER" ]]; then
     echo "Missing apksigner: $APKSIGNER" >&2
     exit 2
 fi
-
-: "${TABQP_KEYSTORE_PATH:?Set TABQP_KEYSTORE_PATH to an existing persistent PKCS#12 keystore. No key is generated.}"
-: "${TABQP_KEYSTORE_PASSWORD:?Set TABQP_KEYSTORE_PASSWORD.}"
-: "${TABQP_KEY_ALIAS:?Set TABQP_KEY_ALIAS.}"
-: "${TABQP_KEY_PASSWORD:?Set TABQP_KEY_PASSWORD.}"
-
-if [[ ! -s "$TABQP_KEYSTORE_PATH" ]]; then
-    echo "The configured existing keystore does not exist or is empty: $TABQP_KEYSTORE_PATH" >&2
-    exit 2
-fi
-
-command -v keytool >/dev/null
+command -v curl >/dev/null
+command -v base64 >/dev/null
+command -v git >/dev/null
 command -v sha256sum >/dev/null
 
-export TABQP_KEYSTORE_PATH
+AOSP_SECURITY_BASE="https://android.googlesource.com/platform/build/+/refs/heads/main/target/product/security"
+EXPECTED_KEY_BLOB="586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3"
+EXPECTED_CERT_BLOB="e242d83e2bf72169ab0abd5280d4d455caef71eb"
+EXPECTED_CERT_SHA="a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+
 chmod +x ./gradlew
 ./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease
 
-APK="app/build/outputs/apk/release/app-release.apk"
-test -s "$APK"
+APK_UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+APK_SIGNED="app/build/outputs/apk/release/app-release.apk"
+test -s "$APK_UNSIGNED"
 
-APKSIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-printf '%s\n' "$APKSIGNER_OUTPUT"
+KEY_DIR="$(mktemp -d)"
+trap 'rm -rf "$KEY_DIR"' EXIT
 
-EXPECTED_CERT_SHA="$(
-    keytool -exportcert -storetype PKCS12 \
-        -keystore "$TABQP_KEYSTORE_PATH" \
-        -storepass "$TABQP_KEYSTORE_PASSWORD" \
-        -alias "$TABQP_KEY_ALIAS" \
-        | sha256sum | awk '{print tolower($1)}'
-)"
-ACTUAL_CERT_SHA="$(
-    printf '%s\n' "$APKSIGNER_OUTPUT" \
-        | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-        | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]'
-)"
+curl --fail --silent --show-error --location --retry 3 \
+    "$AOSP_SECURITY_BASE/testkey.pk8?format=TEXT" \
+    | base64 --decode > "$KEY_DIR/testkey.pk8"
+curl --fail --silent --show-error --location --retry 3 \
+    "$AOSP_SECURITY_BASE/testkey.x509.pem?format=TEXT" \
+    | base64 --decode > "$KEY_DIR/testkey.x509.pem"
+chmod 600 "$KEY_DIR/testkey.pk8"
+chmod 644 "$KEY_DIR/testkey.x509.pem"
 
-if [[ -z "$ACTUAL_CERT_SHA" || "$ACTUAL_CERT_SHA" != "$EXPECTED_CERT_SHA" ]]; then
-    echo "APK signing certificate does not match the configured persistent keystore." >&2
+ACTUAL_KEY_BLOB="$(git hash-object "$KEY_DIR/testkey.pk8")"
+ACTUAL_CERT_BLOB="$(git hash-object "$KEY_DIR/testkey.x509.pem")"
+if [[ "$ACTUAL_KEY_BLOB" != "$EXPECTED_KEY_BLOB" || "$ACTUAL_CERT_BLOB" != "$EXPECTED_CERT_BLOB" ]]; then
+    echo "Fetched AOSP test-key files do not match the pinned official Git blob IDs." >&2
     exit 1
 fi
 
-if [[ -n "${TABQP_EXPECTED_CERT_SHA256:-}" ]]; then
-    PINNED_CERT_SHA="$(printf '%s' "$TABQP_EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-    if [[ "$ACTUAL_CERT_SHA" != "$PINNED_CERT_SHA" ]]; then
-        echo "APK signer differs from TABQP_EXPECTED_CERT_SHA256." >&2
-        exit 1
-    fi
+"$APKSIGNER" sign \
+    --key "$KEY_DIR/testkey.pk8" \
+    --cert "$KEY_DIR/testkey.x509.pem" \
+    --out "$APK_SIGNED" \
+    "$APK_UNSIGNED"
+
+VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_SIGNED")"
+printf '%s\n' "$VERIFY_OUTPUT"
+ACTUAL_CERT_SHA="$(printf '%s\n' "$VERIFY_OUTPUT" \
+    | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+    | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+if [[ "$ACTUAL_CERT_SHA" != "$EXPECTED_CERT_SHA" ]]; then
+    echo "Signed APK certificate does not match the pinned AOSP test key." >&2
+    exit 1
 fi
 
-sha256sum "$APK"
-echo "Signed with the existing persistent keystore; no key was generated."
+sha256sum "$APK_SIGNED" | tee "$APK_SIGNED.sha256"
+echo "Signed with the same pinned AOSP development test key on every build; no key was generated."
