@@ -45,6 +45,8 @@ final class PortraitQuickSettingsHooks {
     private static final String DATA_STORE_EMITTER =
             Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
     private static final String GRID_TILE_DATA = Stock.QS + "domain.model.GridTileData";
+    private static final String MULTI_SIM_PANEL_ITEM =
+            Stock.QS + "domain.model.items.MultiSimPreferredBar";
     private static final String QUICK_SETTING_GRID = Stock.QS + "ui.panel.QuickSettingTileGridKt";
     private static final String TILE_LOAD_POSTPROCESSOR = Stock.QS + "data.datasource.TileLoadPostprocessorKt";
     private static final String POSTPROCESSOR_OUTPUT = Stock.QS + "data.datasource.model.PostprocessorOutput";
@@ -1200,6 +1202,15 @@ final class PortraitQuickSettingsHooks {
         return null;
     }
 
+    private static boolean isNonPersistedDynamicItem(Object item) {
+        try {
+            Object tile = XposedHelpers.getObjectField(item, "gridTileItem");
+            return tile != null && MULTI_SIM_PANEL_ITEM.equals(tile.getClass().getName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static String geometrySignature(List<?> items, boolean persisted) {
         if (items == null) return null;
 
@@ -1207,6 +1218,10 @@ final class PortraitQuickSettingsHooks {
         try {
             for (Object item : items) {
                 if (item == null) return null;
+                // Multi-SIM is a dynamic panel item, not a GridTileData record in Samsung's
+                // portrait DataStore list. Excluding it here keeps live and persisted geometry
+                // signatures comparable without weakening checks for ordinary tiles/QuickTileBox.
+                if (!persisted && isNonPersistedDynamicItem(item)) continue;
 
                 int x;
                 int y;
