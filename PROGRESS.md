@@ -2,6 +2,20 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
+## Latest Update — 2026-12-26 — DEX audit and selected-width fixes built into signed APK
+
+- **Target APK:** inspected uploaded `SystemUI.apk` (113,024,672 bytes; SHA-256 `6349e620b3e0eacd35f85b24b07634317b35d37dacfd479ecfa70ba54e933758`). It contains `classes.dex` through `classes5.dex`, so static DEX analysis is available directly; no embedded ODEX/VDEX companion is needed.
+- **CI run 16:** [completed successfully](https://github.com/a231s564d897w/8.5/actions/runs/51863252776). Focused QS Lab host checks, `testReleaseUnitTest`, `assembleRelease`, signing, and artifact upload all passed.
+- **Artifact:** `qs-grid-rework-test-e096503fd4e83a5febaa1174c40a7441c90c95ee`; artifact digest `sha256:39f88ec7f878fecd0b2fbed83e54ae150354b6f46a47b87a7800c730c5e9bba1`. APK SHA-256 verified against the included checksum: `3e88ea6826295dfb7ed2806f7d54e590e8239b77ddcc1f5b70ca1884bf1b4e66`.
+- **DEX width matrix:** the portrait load postprocessor and `LoadEventCoordinatorImpl.loadTilesAsScreenType` both had 4/8 width branches; the latter could discard tiles after postprocessing. `QuickSettingSceneViewModel.canPlaceTopLeft(Spannable)` also used 4/8 for empty-space placement. These three paths now receive selected-width handling in their respective scopes.
+- **Other paths:** Add commit `QuickPanelViewModelImpl.commitAddTile-3UiIcl8` uses GridStore bounds; Remove is `QuickSettingSceneViewModel.deleteItem(String)`; reorder uses an explicit width argument (its literal 4 is an enum switch, not a width gate); drop/resize use active GridStore geometry. QuickTileBox's default outer span is normalized full-width, while its internal `QuickTileBoxGridKt` renderer remains untouched.
+- **R8 mapping:** lambda classes present are `QuickSettingTileGridKt$$ExternalSyntheticLambda0,1,2,3,4,5,6,8,9,11,12,14`. Lambda4 captures the scene VM in `f$0`, a long in `f$1`, receives an `Integer` through `invoke(Object)`, and writes `GridStoreImpl._currentGridSize` via `StateFlowImpl.updateState(Object,Object)`. Only the GridStore initializer and lambda4 directly access that field in the inspected DEX.
+- **Available Tiles:** `AvailableGridTilesViewModelImpl` has its own available-item state; `AvailableGridTilesKt.TileContent` owns the separate `SpannableGridState` and passes initial width 8 to the shared renderer. Hooks are scoped to main QuickSettingTileGrid and this TileContent path, with portrait and non-LANDSCAPE guards; QuickTileBox is separate.
+- **Multi-SIM:** `GridTileItem.isResizeEnabled()` is a concrete interface default returning true for `MultiSimPreferredBar`; the editor composable calls it before rendering `ResizeHandle`. No separate type exclusion was found. The hook targets the interface default directly.
+- **Diagnostics:** save-list item-count shrink is logged; the load filter logs every case where a tile fitting selected bounds would otherwise be rejected or where an in-bounds tile is adjusted.
+- **Repository:** all source changes are committed directly to `qs-fixes-2-staging`. `main` remains untouched; staging is ahead of `rework` with no divergence. No merge or device installation has occurred.
+- **Status:** TARGET DEX AUDIT / SOURCE IMPLEMENTATION / HOST TESTS / GRADLE TESTS / APK BUILD / SIGNING = PASSED. DEVICE RUNTIME BEHAVIOR = UNVERIFIED; next step is install and test this APK on the target phone.
+
 ## Latest Update — 2026-12-26 — DEX width audit integrated; staging APK build passed
 
 - CI run **15** on commit `9e154ca34d0e585501d0eefba5540bf8c83960a0` completed successfully: focused QS Lab host regression checks, `testReleaseUnitTest`, `assembleRelease`, fixed-certificate signing, and artifact upload all passed.
