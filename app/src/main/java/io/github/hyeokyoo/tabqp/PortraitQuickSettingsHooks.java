@@ -429,7 +429,8 @@ final class PortraitQuickSettingsHooks {
             Object panel = XposedHelpers.getObjectField(scene, "$$delegate_2");
             if (grid == null || panel == null
                     || !GRID_STORE.equals(grid.getClass().getName())
-                    || !PANEL_STORE.equals(panel.getClass().getName())) {
+                    || !PANEL_STORE.equals(panel.getClass().getName())
+                    || !isGridStoreOwnedByPanel(grid, panel)) {
                 return;
             }
             liveGridStore = grid;
@@ -633,6 +634,19 @@ final class PortraitQuickSettingsHooks {
         return "unresolved";
     }
 
+    private static boolean isGridStoreOwnedByPanel(Object gridStore, Object panelStore) {
+        if (gridStore == null || panelStore == null
+                || !GRID_STORE.equals(gridStore.getClass().getName())
+                || !PANEL_STORE.equals(panelStore.getClass().getName())) {
+            return false;
+        }
+        try {
+            return XposedHelpers.getObjectField(gridStore, "panelItemStore") == panelStore;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isActivePortraitGridStore(Object gridStore) {
         if (!isPortrait() || gridStore == null || gridStore != liveGridStore
                 || !GRID_STORE.equals(gridStore.getClass().getName())) {
@@ -640,13 +654,9 @@ final class PortraitQuickSettingsHooks {
         }
 
         Object activePanel = selectedPanelStore;
-        if (activePanel == null || !PANEL_STORE.equals(activePanel.getClass().getName())) {
-            return false;
-        }
+        if (!isGridStoreOwnedByPanel(gridStore, activePanel)) return false;
 
         try {
-            Object owner = XposedHelpers.getObjectField(gridStore, "panelItemStore");
-            if (owner != activePanel) return false;
             Object screenState = XposedHelpers.getObjectField(activePanel, "_currentScreenType");
             Object screen = XposedHelpers.callMethod(screenState, "getValue");
             return !"LANDSCAPE".equals(String.valueOf(screen));
@@ -676,6 +686,9 @@ final class PortraitQuickSettingsHooks {
                 if (!isPortrait()) return;
                 try {
                     Object panel = param.args[0];
+                    if (!isGridStoreOwnedByPanel(param.thisObject, panel)) {
+                        throw new IllegalStateException("GridStore constructor panel owner mismatch");
+                    }
                     liveGridStore = param.thisObject;
                     selectedPanelStore = panel;
                     registerGridSizeFlow(param.thisObject);
@@ -708,7 +721,7 @@ final class PortraitQuickSettingsHooks {
             XposedBridge.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!isPortrait()) return;
+                    if (!isPortrait() || !isGridStoreOwnedByPanel(param.thisObject, selectedPanelStore)) return;
                     enterGridTransaction(param);
                     liveGridStore = param.thisObject;
                     registerGridSizeFlow(param.thisObject);
@@ -916,7 +929,8 @@ final class PortraitQuickSettingsHooks {
                         Object panel = XposedHelpers.getObjectField(param.thisObject, "panelItemStore");
 
                         if (grid != null && panel != null
-                                && PANEL_STORE.equals(panel.getClass().getName())) {
+                                && PANEL_STORE.equals(panel.getClass().getName())
+                                && isGridStoreOwnedByPanel(grid, panel)) {
                             liveGridStore = grid;
                             selectedPanelStore = panel;
                             registerGridSizeFlow(grid);
