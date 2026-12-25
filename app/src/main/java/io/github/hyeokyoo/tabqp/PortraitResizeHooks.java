@@ -35,7 +35,7 @@ final class PortraitResizeHooks {
     private static final String MEDIA_PLAYER = ITEMS + "MediaPlayer";
     private static final String VALIDATOR = "validateTileSpanSize-2NWLvuI";
     private static final String MULTI_SIM_MARKER = "tabqp_multisim_span_width_v2";
-    private static final int MULTI_SIM_MIN_WIDTH = 3;
+    private static final int MULTI_SIM_MIN_WIDTH = MultiSimSpanPolicy.MIN_WIDTH;
 
     private static volatile Constructor<?> constraintsConstructor;
     private static volatile Method intSizeBox;
@@ -132,13 +132,18 @@ final class PortraitResizeHooks {
                             int minHeight = Math.max(1, (int) min);
                             int maxHeight = Math.max(1, (int) max);
                             int originalMaxWidth = Math.max(1, (int) (max >> 32));
-                            int maxWidth = originalMaxWidth == GridColumns.MIN
-                                    ? columns : Math.min(originalMaxWidth, columns);
+                            // Only replace Samsung's stock four-column ceiling when the
+                            // model was actually capped at four or wider. Smaller tile-specific
+                            // maxima (for example one- and two-column bars) remain untouched.
+                            int maxWidth = originalMaxWidth >= GridColumns.MIN
+                                    ? Math.min(columns, originalMaxWidth == GridColumns.MIN
+                                            ? columns : originalMaxWidth)
+                                    : Math.min(originalMaxWidth, columns);
 
-                            if (isMultiSim(param.thisObject)) {
-                                minWidth = Math.min(MULTI_SIM_MIN_WIDTH, columns);
-                            } else if (minWidth > columns) {
-                                minWidth = columns;
+                            if (isMultiSim(param.thisObject) && originalMaxWidth >= MULTI_SIM_MIN_WIDTH) {
+                                minWidth = Math.min(MULTI_SIM_MIN_WIDTH, maxWidth);
+                            } else {
+                                minWidth = Math.min(minWidth, maxWidth);
                             }
                             maxWidth = Math.max(minWidth, maxWidth);
 
@@ -481,7 +486,7 @@ final class PortraitResizeHooks {
         try {
             Context app = AndroidAppHelper.currentApplication();
             if (app == null || columns < GridColumns.MIN || columns > GridColumns.MAX
-                    || width < 1 || width > columns) {
+                    || width < MULTI_SIM_MIN_WIDTH || width > columns) {
                 return false;
             }
 
