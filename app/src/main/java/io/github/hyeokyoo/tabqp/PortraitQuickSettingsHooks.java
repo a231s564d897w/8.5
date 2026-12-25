@@ -594,9 +594,8 @@ final class PortraitQuickSettingsHooks {
                                 if (actualColumns != selected) return;
 
                                 String caller = String.valueOf(details[3]);
-                                String key = caller + "|" + details[0] + "->" + selected;
                                 synchronized (GRID_SIZE_WRITER_CALLERS_LOGGED) {
-                                    if (!GRID_SIZE_WRITER_CALLERS_LOGGED.add(key)) return;
+                                    if (!GRID_SIZE_WRITER_CALLERS_LOGGED.add(caller)) return;
                                 }
                                 Util.log("GridStore._currentGridSize writer corrected "
                                         + details[0] + " -> " + selected + " columns via " + caller);
