@@ -64,6 +64,17 @@ final class GridLayout {
                 }
             }
         }
+        if (!needsNormalization) {
+            // Samsung's editor can feed us an already-expanded-width list with a
+            // collision or an out-of-bounds rectangle. Equal source/target widths
+            // must not bypass validation: that was the path that let x=5 and x=6
+            // survive even when the selected grid was only five columns wide.
+            try {
+                validateNoOverlap(source, targetColumns);
+            } catch (IllegalArgumentException invalidGeometry) {
+                needsNormalization = true;
+            }
+        }
         if (!needsNormalization) return new ArrayList<>(source);
 
         Set<Object> identities = new HashSet<>();
