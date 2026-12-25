@@ -250,70 +250,36 @@ final class PortraitResizeHooks {
 
     private static void hookMultiSimResizeEnabled(ClassLoader loader) throws Throwable {
         Class<?> multiSim = XposedHelpers.findClass(MULTI_SIM, loader);
-        Set<Method> hooked = new HashSet<>();
-        int count = 0;
+        Class<?> gridTileItem = XposedHelpers.findClass(GRID_TILE_ITEM, loader);
+        if (!gridTileItem.isAssignableFrom(multiSim)) {
+            throw new IllegalStateException("MultiSimPreferredBar no longer implements GridTileItem");
+        }
 
-        for (Method method : hierarchyMethods(multiSim)) {
-            if (!"isResizeEnabled".equals(method.getName())
-                    || method.getParameterTypes().length != 0
-                    || method.getReturnType() != boolean.class) {
-                continue;
-            }
+        // The installed DEX declares this as a concrete GridTileItem interface default,
+        // not on MultiSimPreferredBar or its class superclass chain.
+        Method predicate = gridTileItem.getDeclaredMethod("isResizeEnabled");
+        if (predicate.getParameterTypes().length != 0
+                || predicate.getReturnType() != boolean.class
+                || Modifier.isAbstract(predicate.getModifiers())) {
+            throw new NoSuchMethodException("GridTileItem.isResizeEnabled() concrete interface default");
+        }
 
-            if (!Modifier.isAbstract(method.getModifiers())) {
-                if (!hooked.add(method)) continue;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
-                        if (PortraitQuickSettingsHooks.isPortrait()
-                                && Prefs.portraitColumns() > GridColumns.MIN
-                                && multiSim.isInstance(param.thisObject)) {
-                            enableMultiSimResize(param);
-                        }
-                    }
-                });
-                count++;
-                continue;
-            }
-
-            if (!method.getDeclaringClass().isInterface()) continue;
-            Class<?> defaults = XposedHelpers.findClassIfExists(
-                    method.getDeclaringClass().getName() + "$DefaultImpls", loader);
-            if (defaults == null) continue;
-
-            for (Method helper : defaults.getDeclaredMethods()) {
-                Class<?>[] p = helper.getParameterTypes();
-                if (!"isResizeEnabled".equals(helper.getName())
-                        || !Modifier.isStatic(helper.getModifiers())
-                        || helper.getReturnType() != boolean.class
-                        || p.length != 1
-                        || !p[0].isAssignableFrom(multiSim)
-                        || !hooked.add(helper)) {
-                    continue;
+        XposedBridge.hookMethod(predicate, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (!PortraitQuickSettingsHooks.isPortrait()
+                        || !multiSim.isInstance(param.thisObject)) return;
+                boolean stockResult = Boolean.TRUE.equals(param.getResult());
+                if (!stockResult) param.setResult(true);
+                if (!multiSimAffordanceLogged) {
+                    multiSimAffordanceLogged = true;
+                    Util.log("GridTileItem.isResizeEnabled interface default invoked for MultiSimPreferredBar "
+                            + "(stock=" + stockResult + ", effective=true)");
                 }
-
-                XposedBridge.hookMethod(helper, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
-                        Object receiver = param.args.length == 0 ? null : param.args[0];
-                        if (PortraitQuickSettingsHooks.isPortrait()
-                                && Prefs.portraitColumns() > GridColumns.MIN
-                                && multiSim.isInstance(receiver)) {
-                            enableMultiSimResize(param);
-                        }
-                    }
-                });
-                count++;
             }
-        }
+        });
 
-        if (count == 0) {
-            Util.log("Multi-SIM isResizeEnabled class/interface implementation not found; "
-                    + "constraints and validators remain independently installed");
-            return;
-        }
-
-        Util.log("Multi-SIM resize affordance hooks installed across class/interface defaults: " + count);
+        Util.log("Multi-SIM resize-enabled hook installed on GridTileItem interface default");
     }
 
     private static void enableMultiSimResize(XC_MethodHook.MethodHookParam param) {
