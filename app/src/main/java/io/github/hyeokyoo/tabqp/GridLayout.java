@@ -129,6 +129,35 @@ final class GridLayout {
         return normalized;
     }
 
+    /**
+     * Packs the input sequence from the top-left in row-major order while preserving
+     * each tile's span. Unlike normalize(), this intentionally ignores saved x/y so
+     * a source list packed for four columns fills a wider Available Tiles grid.
+     */
+    static List<Tile> packRowMajor(List<Tile> source, int targetColumns) {
+        requireColumns(targetColumns);
+        if (source == null) throw new IllegalArgumentException("source list is null");
+        if (source.isEmpty()) return new ArrayList<>();
+
+        Set<Object> identities = new HashSet<>();
+        Occupancy occupancy = new Occupancy(targetColumns);
+        List<Tile> packed = new ArrayList<>(source.size());
+        for (Tile tile : source) {
+            validateTile(tile);
+            if (!identities.add(tile.identity)) {
+                throw new IllegalArgumentException("duplicate tile identity: " + tile.identity);
+            }
+            int width;
+            if (tile.fullWidth) width = targetColumns;
+            else if (tile.fixedWidth > 0) width = Math.max(1, Math.min(targetColumns, tile.fixedWidth));
+            else width = Math.max(1, Math.min(targetColumns, tile.width));
+            int[] position = occupancy.firstFree(width, tile.height);
+            occupancy.place(position[0], position[1], width, tile.height);
+            packed.add(tile.at(position[0], position[1], width));
+        }
+        return packed;
+    }
+
     static void validateNoOverlap(List<Tile> tiles, int columns) {
         requireColumns(columns);
         Occupancy occupancy = new Occupancy(columns);
@@ -200,6 +229,19 @@ final class GridLayout {
                     rows.get(row)[column] = true;
                 }
             }
+        }
+
+        int[] firstFree(int width, int height) {
+            if (width < 1 || width > columns || height < 1 || height > MAX_GRID_ROWS) {
+                throw new IllegalArgumentException("tile span cannot fit grid");
+            }
+            int maxStartRow = MAX_GRID_ROWS - height;
+            for (int row = 0; row <= maxStartRow; row++) {
+                for (int column = 0; column + width <= columns; column++) {
+                    if (isFree(column, row, width, height)) return new int[]{column, row};
+                }
+            }
+            throw new IllegalStateException("no free tile position within grid safety limit");
         }
 
         int[] nearestFree(int preferredX, int preferredY, int width, int height) {

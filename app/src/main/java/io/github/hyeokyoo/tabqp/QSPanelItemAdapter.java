@@ -67,9 +67,12 @@ final class QSPanelItemAdapter {
             int x = (int) (offset >> 32);
             int y = (int) offset;
             Object wrappedTile = gridTileItem.get(item);
-            boolean fullWidth = wrappedTile != null
+            boolean quickTileBox = wrappedTile != null
                     && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
-            int fixedWidth = portrait && multiSimWidth > 0 && wrappedTile != null
+            boolean fullWidth = quickTileBox && !portrait;
+            int fixedWidth = portrait && quickTileBox
+                    ? Math.min(GridColumns.MIN, Math.max(1, width))
+                    : portrait && multiSimWidth > 0 && wrappedTile != null
                     && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
                     ? multiSimWidth : 0;
             input.add(new GridLayout.Tile(item, new IdentityToken(item), x, y,
@@ -101,6 +104,76 @@ final class QSPanelItemAdapter {
             } else {
                 result.add(copyWithGeometry(original, after.x, after.y, after.width, after.height));
             }
+        }
+        return result;
+    }
+
+    /** Returns true when every element is a QSPanelItem accepted by this adapter. */
+    boolean supports(List<?> source) {
+        if (source == null) return true;
+        for (Object item : source) {
+            if (item == null || !itemClass.isInstance(item)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Available Tiles receives a QSPanelItem list already packed for Samsung's stock
+     * four-column grid. Rebuild its coordinates in source-list order so the wider
+     * SpannableGrid receives cells across every selected column, preserving each span.
+     */
+    List<?> repackAvailableItems(List<?> source, int targetColumns, int multiSimWidth)
+            throws ReflectiveOperationException {
+        if (source == null || source.isEmpty()) return source;
+        if (targetColumns < GridColumns.MIN || targetColumns > GridColumns.MAX) {
+            throw new IllegalArgumentException("Available Tiles column count outside supported range");
+        }
+        if (!supports(source)) {
+            throw new IllegalArgumentException("Available Tiles list contains a non-QSPanelItem value");
+        }
+
+        List<GridLayout.Tile> input = new ArrayList<>(source.size());
+        for (Object item : source) {
+            int width = spanWidth.getInt(item);
+            int height = spanHeight.getInt(item);
+            Object wrappedTile = gridTileItem.get(item);
+            boolean quickTileBox = wrappedTile != null
+                    && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
+            int fixedWidth = quickTileBox
+                    ? Math.min(GridColumns.MIN, Math.max(1, width))
+                    : multiSimWidth > 0 && wrappedTile != null
+                    && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
+                    ? multiSimWidth : 0;
+            input.add(new GridLayout.Tile(item, new IdentityToken(item),
+                    0, 0, width, height, false, fixedWidth));
+        }
+
+        List<GridLayout.Tile> packed = GridLayout.packRowMajor(input, targetColumns);
+        boolean changed = false;
+        for (int i = 0; i < packed.size(); i++) {
+            GridLayout.Tile before = input.get(i);
+            GridLayout.Tile after = packed.get(i);
+            if (before.x != after.x || before.y != after.y || before.width != after.width) {
+                changed = true;
+                break;
+            }
+        }
+        if (!changed) return source;
+
+        List<Object> result = new ArrayList<>(packed.size());
+        for (int i = 0; i < packed.size(); i++) {
+            GridLayout.Tile before = input.get(i);
+            GridLayout.Tile after = packed.get(i);
+            if (before.x == after.x && before.y == after.y && before.width == after.width
+                    && before.height == after.height) {
+                result.add(before.payload);
+            } else {
+                result.add(copyWithGeometry(before.payload, after.x, after.y,
+                        after.width, after.height));
+            }
+        }
+        if (result.size() != source.size()) {
+            throw new IllegalStateException("Available Tiles row-major repack changed item count");
         }
         return result;
     }

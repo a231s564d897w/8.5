@@ -80,6 +80,41 @@ public final class GridLayoutTest {
     }
 
     @Test
+    public void availableTilesPackRowMajorAndRespectEachTileSpan() {
+        List<GridLayout.Tile> source = Arrays.asList(
+                tile("wide-a", 3, 4, 2, 1),
+                tile("single", 0, 0, 1, 1),
+                tile("wide-b", 2, 3, 2, 1),
+                tile("last", 0, 8, 1, 1));
+
+        List<GridLayout.Tile> result = GridLayout.packRowMajor(source, 5);
+        assertEquals(4, result.size());
+        assertEquals(0, result.get(0).x);
+        assertEquals(0, result.get(0).y);
+        assertEquals(2, result.get(0).width);
+        assertEquals(2, result.get(1).x);
+        assertEquals(0, result.get(1).y);
+        assertEquals(3, result.get(2).x);
+        assertEquals(0, result.get(2).y);
+        assertEquals(0, result.get(3).x);
+        assertEquals(1, result.get(3).y);
+        GridLayout.validateNoOverlap(result, 5);
+    }
+
+    @Test
+    public void rowMajorPackingMovesSpansDownInsteadOfOverlapping() {
+        List<GridLayout.Tile> source = Arrays.asList(
+                tile("wide", 0, 0, 4, 2),
+                tile("next", 0, 0, 2, 1));
+        List<GridLayout.Tile> result = GridLayout.packRowMajor(source, 5);
+        assertEquals(0, result.get(0).x);
+        assertEquals(0, result.get(0).y);
+        assertEquals(0, result.get(1).x);
+        assertEquals(2, result.get(1).y);
+        GridLayout.validateNoOverlap(result, 5);
+    }
+
+    @Test
     public void landscapeIsReturnedWithoutGeometryMutation() {
         GridLayout.Tile tile = tile("wifi", 2, 0, 2, 1);
         List<GridLayout.Tile> result = GridLayout.normalize(Arrays.asList(tile), 4, 8, false);

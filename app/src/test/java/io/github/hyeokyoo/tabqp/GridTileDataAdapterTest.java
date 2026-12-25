@@ -43,7 +43,7 @@ public final class GridTileDataAdapterTest {
                 }
             }
             assertEquals(source.size(), identities.size());
-            assertEquals(columns, find(result, "QuickTileBox").spanWidth);
+            assertEquals(4, find(result, "QuickTileBox").spanWidth);
             assertEquals(4, find(result, "MultiSIMPreferred").spanWidth);
         }
     }
@@ -61,10 +61,33 @@ public final class GridTileDataAdapterTest {
     @Test
     public void preservesValidFiveColumnCoordinatesWithoutRescaling() throws Exception {
         List<GridTileData> source = Arrays.asList(
-                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "wide", 0, 1, 5, 1),
                 tile("QuickTile", "ordinary", 1, 2, 2, 1),
                 tile("BrightBarWithTile", "bright", 4, 2, 1, 2));
         assertSame(source, adapter().normalize(source, 5, 5, true, 4));
+    }
+
+    @Test
+    public void clampsQuickTileBoxToStockFourColumnsAtSelectedWidthFive() throws Exception {
+        List<GridTileData> source = Arrays.asList(
+                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "neighbor", 4, 1, 1, 1));
+        List<?> result = adapter().normalize(source, 5, 5, true, 4);
+        assertEquals(source.size(), result.size());
+        GridTileData box = find(result, "QuickTileBox");
+        GridTileData neighbor = find(result, "QuickTile");
+        assertEquals(4, box.spanWidth);
+        assertEquals(4, neighbor.spanX);
+        Set<Long> occupied = new HashSet<>();
+        for (Object value : result) {
+            GridTileData tile = (GridTileData) value;
+            for (int x = tile.spanX; x < tile.spanX + tile.spanWidth; x++) {
+                for (int y = tile.spanY; y < tile.spanY + tile.spanHeight; y++) {
+                    assertTrue("overlapping cells", occupied.add(
+                            ((long) x << 32) | (y & 0xffffffffL)));
+                }
+            }
+        }
     }
 
     @Test

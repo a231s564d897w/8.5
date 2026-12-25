@@ -1,5 +1,16 @@
 # Project Progress
 
+## Latest Update — 2026-12-26 — QS failure-isolation source pass prepared
+
+- Reorder GridStore sync: IntSize.box-impl(long) is now resolved explicitly and required at install time for GridStore bounds and native reorder hooks. The size mutation helper fails with a descriptive initialization error rather than invoking a null Method. This addresses the identified null boxing-method failure path; device confirmation is required.
+- QuickTileBox isolation: portrait GridTileDataAdapter and QSPanelItemAdapter no longer mark the outer QuickTileBox span as automatically full-width. Its span is capped at Samsung's stock four columns while GridLayout collision handling places displaced items into free cells instead of overwriting geometry.
+- Save-shrink diagnostics: when saveTiles item count decreases, snapshots are compared by tile class and stable key. The log reports removed item class, id/spec, x, y, width, height, and caller stack; unresolved identity differences are explicitly identified.
+- Available Tiles reflow: DEX confirms AvailableGridTilesKt.TileContent receives its QSPanelItem list before creating SpannableGrid cell data. A span-aware row-major first-fit repacker is added at that first-list input boundary. It preserves list order, span widths/heights, and total item count.
+- Multi-SIM DEX correction: the previous note that the generic interface predicate is part of the Multi-SIM path was incorrect. SpannableGridTileKt.QuickSettingGridTile dispatches MultiSimPreferredBar to a dedicated MultiSIMPreferredBarKt.MultiSimPreferredBar composable; the generic GridTileItem.isResizeEnabled() and ResizeHandle calls are later in the generic path and were not observed firing for Multi-SIM. This pass maps the actual branch but does not claim the resize affordance is fixed.
+- Regression coverage: row-major packing/spans and QuickTileBox width capping tests are added. The release workflow metadata is corrected to describe this isolation build and its still-open Multi-SIM affordance.
+- Status: SOURCE BLOBS PREPARED / NOT YET COMMITTED / BUILD NOT STARTED / DEVICE RUNTIME UNVERIFIED / MULTI-SIM RESIZE-HANDLE FIX STILL OPEN.
+
+
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
 ## Latest Update — 2026-12-26 — DEX audit and selected-width fixes built into signed APK

@@ -47,8 +47,9 @@ final class GridTileDataAdapter {
 
     /**
      * Preserve valid saved coordinates, move only out-of-range/colliding tiles, and keep
-     * every input item. QuickTileBox remains a full-width outer container; Multi-SIM keeps
-     * its separate, independently persisted width rather than inheriting the grid width.
+     * every input item. QuickTileBox stays at Samsung's stock four-column outer span until
+     * a dedicated collision-safe expansion policy is implemented. Multi-SIM keeps its
+     * separate, independently persisted width rather than inheriting the grid width.
      */
     List<?> normalize(List<?> source, int sourceColumns, int targetColumns,
                       boolean portrait, int multiSimWidth)
@@ -67,10 +68,12 @@ final class GridTileDataAdapter {
             int width = spanWidth.getInt(item);
             int height = spanHeight.getInt(item);
 
-            boolean fullWidth = QUICK_TILE_BOX.equals(tileType);
-            int fixedWidth = isMultiSim(tileType) ? multiSimWidth : 0;
+            boolean quickTileBox = QUICK_TILE_BOX.equals(tileType);
+            int fixedWidth = quickTileBox
+                    ? Math.min(GridColumns.MIN, Math.max(1, width))
+                    : isMultiSim(tileType) ? multiSimWidth : 0;
             input.add(new GridLayout.Tile(item, new IdentityToken(item),
-                    x, y, width, height, fullWidth, fixedWidth));
+                    x, y, width, height, false, fixedWidth));
         }
 
         List<GridLayout.Tile> normalized = GridLayout.normalize(

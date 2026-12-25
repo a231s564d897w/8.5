@@ -174,14 +174,18 @@ jobs:
           APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
 
           IMPORTANT:
-          This artifact includes portrait Quick Settings renderer/edit-focus hooks, GridStore
-          StateFlow updateState width correction, selected-width load/restore filtering,
-          Add empty-space placement width, native Add/Remove bounds, resize constraints,
-          drag validation, Multi-SIM interface predicate, and tile-eviction diagnostics.
-          Available Tiles has a separately scoped TileContent/SpannableGrid path with portrait
-          and non-LANDSCAPE guards. QuickTileBox keeps its separate internal grid renderer.
-          Samsung continues to own the native editor, Add/Remove transactions, and DataStore.
-          Target-device behavior is not verified by this build and requires user-side testing.
+          This artifact includes portrait Quick Settings renderer/edit-focus hooks, explicit
+          IntSize.box-impl(long) validation for GridStore synchronization, selected-width
+          load/restore filtering, Add empty-space placement width, native Add/Remove bounds,
+          resize constraints, and drag validation. QuickTileBox outer spans are held to the
+          stock four-column width until collision-safe expansion is implemented. Available
+          Tiles TileContent input QSPanelItems are repacked row-major at selected portrait
+          width before SpannableGrid cell creation. Save-list shrink diagnostics include
+          removed item class/key/geometry and caller stack.
+          SystemUI DEX maps MultiSimPreferredBar to a dedicated composable branch that does not
+          reach the generic resize predicate/ResizeHandle path; this build does not claim to
+          restore its resize affordance. Samsung continues to own the native editor, Add/Remove
+          transactions, and DataStore. Target-device behavior remains unverified.
           EOF
 
           {
@@ -195,7 +199,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: mapped portrait and Available Tiles paths included; device runtime verification pending"
+            echo "- Functional status: QuickTileBox width cap, row-major Available Tiles input repack, and detailed save-shrink logging included; Multi-SIM resize-handle implementation remains unresolved; device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
