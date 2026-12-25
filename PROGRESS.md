@@ -2,6 +2,15 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
+## Latest Update — 2026-12-26 — First staging build passed; runtime reflection correction queued for rebuild
+
+- CI run **13** on `qs-fixes-2-staging` completed successfully: focused QS Lab host checks, `testReleaseUnitTest`, `assembleRelease`, fixed-certificate signing, and artifact upload all passed.
+- Run 13 artifact: `qs-grid-rework-test-bbfb7fcc21458a14e587e8d06999a5ea023a4c54`. This confirms build/test/signing only; it is not a phone runtime result.
+- Follow-up review found the new StateFlow writer correction also needs the target Compose `IntSize.box-impl(long)` method initialized. That reflection initialization was added in commit `042ad8fa9f5150a072edd340572730736ceb4e1a`.
+- LoadEventCoordinator diagnostics now emit on each load when the stock four-column filter rejects an item that fits the selected width or normalization adjusts an in-bounds tile. Save-list shrink logging remains active.
+- A second CI run was triggered by the runtime initialization correction. Its build and artifact are pending; do not use run 13's APK for device testing.
+- `main` remains untouched. No merge or device test has occurred.
+
 ## Latest Update — 2026-12-26 — Installed SystemUI DEX audit integrated; targeted fixes staged for build
 
 - **Target APK inspected:** user-uploaded installed `SystemUI.apk` is 112 MB and contains `classes.dex` through `classes5.dex`. It contains no embedded `.odex` or `.vdex`; static DEX inspection is available without a separate companion file.
