@@ -1,6 +1,17 @@
 # Project Progress
 
-> This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. Keep the newest state here and append one short entry to the change log after each meaningful task.
+> This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
+
+## Latest Update — 2026-12-26
+
+- **User instruction:** Keep the user updated during substantial work. For every incremental documentation update, put the newest status at the beginning of this file, directly below the title.
+- **Documentation format:** Top-first status block; historical details stay below. Future progress updates must refresh this block rather than append the current status at the bottom.
+- **Branch:** `rework`
+- **HEAD inspected before this documentation update:** `b9780cfe53afdec5acdfc9d59fd72aba4484ff58`
+- **Phase:** 1 — Source/dependency audit.
+- **Completed:** Clean upstream baseline verified; scope and exclusions recorded; initial source inventory reviewed.
+- **Tests:** Repository and source inspection only. No implementation, Gradle build, or device test in this update.
+- **Next action:** Map source/resource references, then create the host-side QS test harness before deleting or rewriting implementation code.
 
 ## Current State
 
@@ -79,9 +90,9 @@ Tests must exercise production logic where possible; avoid a disconnected mock i
 
 ## Progress Update Rule
 
-After each meaningful task, update this file with:
+After each meaningful task, **replace the Latest Update block at the top of this file first**, then update the historical Change Log below. Never require the user to scroll to the bottom to find current status. The top block must include:
 - UTC update date;
-- branch and last inspected HEAD;
+- branch and current/last inspected HEAD;
 - status and phase;
 - completed work;
 - tests actually run and their results;
