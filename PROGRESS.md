@@ -5,23 +5,23 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Current HEAD before this checkpoint:** `3b3fb297c765c141588a415a2dcc2e4115f4d2f1`
-- **Reference branch:** `main` remains at `3a2c1ddc1a0996a15153ffb61e315faf9c84dfb2`; retain it as historical implementation/reference, not as proof of working device behavior.
-- **Priority correction:** Host tests and CI are preliminary checks only. They do not demonstrate Samsung SystemUI behavior and must never be presented as evidence that the persistent phone-side failures are fixed. The user's device test is the decisive compatibility check.
-- **First user-visible milestone:** Produce an installable, clearly labelled test APK as soon as a coherent hook slice actually changes Quick Settings behavior. Do not wait for every secondary scenario or expand the host lab at the expense of an early device test. Do not ship a no-op scaffold as a meaningful test build.
-- **Only target the persistent failures:** (1) resize affordance/resize behavior, (2) tiles disappearing or inaccessible beyond four columns, and (3) available-tiles page plus native Add/Remove behavior. Preserve Samsung's native editor, commit, and persistence paths; avoid unrelated redesign/features.
-- **Current implementation:** `rework` has the focused foundation, shared GridLayout, QSPanelItemAdapter, host tests, and CI. MainHook still does not install SystemUI hooks. No behavior-changing APK has been delivered from this branch.
-- **Previous CI evidence:** GitHub Actions run `51842762148` passed host tests and `clean testDebugUnitTest assembleDebug` for functional commit `fa13ee9`. This confirms code/test/build stages only, not device compatibility.
-- **Next action:** Build the smallest actual hook implementation that covers a real part of the target behavior, run only the focused host/CI checks needed to catch obvious regressions, then produce and identify an installable APK for the user's on-device test. Ask for device results and iterate on reproduced failures rather than declaring completion from CI.
+- **Current HEAD before this checkpoint:** `b8563a93924ea6e8bec93ab5ee0a05ad7928bc75`
+- **LSPosed release APK workflow:** added at `.github/workflows/android-test-apk.yml`; the workflow runs the QS Lab, `clean testReleaseUnitTest assembleRelease`, signs the release APK with the pinned existing public AOSP development certificate, validates package/manifest/Xposed entry/scope/permissions, and uploads APK + portable SHA-256 + build information.
+- **Final workflow run:** `51847424722` — **success** for commit `b8563a93924ea6e8bec93ab5ee0a05ad7928bc75`. Both host checks, release build/unit tests, signature inspection, package metadata checks, Xposed entry check, compiled `com.android.systemui` scope check, no-permission check, and artifact upload passed.
+- **Installable APK:** application ID `io.github.hyeokyoo.tabqp`; version `0.6.0-rework` (version code 20); min SDK 34; Xposed entry `io.github.hyeokyoo.tabqp.MainHook`; scope `com.android.systemui`. Signed with the fixed public AOSP development test certificate (SHA-256 `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`).
+- **Downloaded artifact verification:** artifact `17872825542` extracted successfully; portable checksum passed; APK ZIP integrity passed. APK SHA-256: `26618854078946fb9b277876c63a5055fb09755cdda2946c43ed484bc464b354`.
+- **Important behavior boundary:** this is an installable packaging/LSPosed smoke-test build only. MainHook still does not install Quick Settings behavior hooks. It does not fix or test resize affordances/behavior, columns 5–8 tile visibility, or available-page Add/Remove. No phone installation/runtime test has been performed.
+- **Next action:** user may install this APK to verify Android accepts it and LSPosed recognizes its entry/scope. Then implement a behavior-changing QS hook slice and issue a new device-test APK; do not treat this build as a functional grid fix.
 
 ## Current State
 
 - **Updated:** 2026-12-26
 - **Branch:** `rework`
-- **HEAD before this checkpoint:** `3b3fb297c765c141588a415a2dcc2e4115f4d2f1`
-- **Implementation:** focused foundation + host-tested geometry/adapter; no SystemUI hook installation and no behavior-changing test APK yet.
-- **Reference:** prior implementation remains on `main`; use as research only, with its known unresolved device-side failures.
-- **Status:** BASE FOUNDATION BUILT / HOST AND CI CHECKS PASS FOR PRIOR COMMIT / DEVICE BEHAVIOR NOT VERIFIED / FIRST BEHAVIOR-CHANGING TEST APK PENDING
+- **HEAD:** `b8563a93924ea6e8bec93ab5ee0a05ad7928bc75`
+- **Implementation:** focused foundation + host-tested geometry/adapter; no SystemUI QS hooks are installed yet.
+- **Build pipeline:** release APK workflow implemented and successfully exercised; final artifact run `51847424722` passed.
+- **Latest APK:** `0.6.0-rework` / version code 20; SHA-256 `26618854078946fb9b277876c63a5055fb09755cdda2946c43ed484bc464b354`.
+- **Status:** SOURCE AUDIT COMPLETE / HOST CHECKS PASS / RELEASE BUILD PASS / APK SIGNED AND INSPECTED / DEVICE TEST PENDING / QS BEHAVIOR FIXES PENDING
 
 ## Goal
 
@@ -106,7 +106,18 @@ Before relying on this file, compare its latest edit commit with the current bra
 
 ## Change Log
 
-### 2026-12-26 — User correction: prioritize early device-testable APKs
+#### Change Log
+
+### 2026-12-26 — Release APK workflow and first installable rework artifact
+- Added `.github/workflows/android-test-apk.yml` to run host regression checks, release unit tests, Android release assembly, pinned test signing, APK metadata/Xposed verification, and artifact upload.
+- First run `51847037342` passed Gradle release build but failed during pinned-key validation. Corrected key retrieval and compiled resource scope verification.
+- Second run `51847193462` passed and uploaded a signed APK. Improved the checksum output so the sidecar works after artifact extraction.
+- Final run `51847424722` passed all stages and uploaded artifact `17872825542`.
+- Downloaded final APK and independently verified the portable SHA-256 sidecar and APK ZIP integrity. APK SHA-256: `26618854078946fb9b277876c63a5055fb09755cdda2946c43ed484bc464b354`.
+- This is a packaging/LSPosed smoke-test APK only. No Quick Settings hooks are installed and no phone behavior has been verified.
+- Next action: user-side install/LSPosed recognition check; then continue with the first behavior-changing Quick Settings hook slice.
+
+ User correction: prioritize early device-testable APKs
 - User clarified that previous host-side tests/builds did not justify claiming the One UI 8.5 behavior was fixed or functional on-device.
 - Reclassified host tests and CI as preliminary regression checks only; the user's actual device testing is the decisive verification.
 - Changed milestone order: produce an installable test APK after the first coherent behavior-changing hook slice, rather than delaying delivery until the host lab covers every lifecycle path.
