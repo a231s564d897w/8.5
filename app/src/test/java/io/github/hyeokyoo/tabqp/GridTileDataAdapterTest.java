@@ -59,6 +59,36 @@ public final class GridTileDataAdapterTest {
     }
 
     @Test
+    public void preservesValidFiveColumnCoordinatesWithoutRescaling() throws Exception {
+        List<GridTileData> source = Arrays.asList(
+                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "ordinary", 1, 2, 2, 1),
+                tile("BrightBarWithTile", "bright", 4, 2, 1, 2));
+        assertSame(source, adapter().normalize(source, 5, 5, true, 4));
+    }
+
+    @Test
+    public void repairsInvalidFiveColumnCoordinatesWithoutDroppingTiles() throws Exception {
+        List<GridTileData> source = Arrays.asList(
+                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "outside", 5, 2, 1, 1),
+                tile("QuickTile", "colliding", 4, 2, 1, 1));
+        List<?> result = adapter().normalize(source, 5, 5, true, 4);
+        assertEquals(source.size(), result.size());
+        Set<Long> occupied = new HashSet<>();
+        for (Object value : result) {
+            GridTileData tile = (GridTileData) value;
+            assertTrue(tile.spanX + tile.spanWidth <= 5);
+            for (int x = tile.spanX; x < tile.spanX + tile.spanWidth; x++) {
+                for (int y = tile.spanY; y < tile.spanY + tile.spanHeight; y++) {
+                    assertTrue("overlapping cells", occupied.add(
+                            ((long) x << 32) | (y & 0xffffffffL)));
+                }
+            }
+        }
+    }
+
+    @Test
     public void collisionRepairDoesNotDropEntries() throws Exception {
         List<GridTileData> source = Arrays.asList(
                 tile("QuickTile", "a", 0, 0, 2, 1),
