@@ -5,13 +5,13 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Current HEAD:** `99c1a63edfd79a7aff6201d087bb85b51764c86b`
-- **Phase:** 1 — Source/dependency audit complete; Phase 2 — QS Lab integrated and CI configured.
-- **Completed:** Committed the QS Lab; verified its committed files; added `.github/workflows/qs-lab.yml` with a host-test gate followed by Android Gradle unit/build checks. CI triggers only on changes to workflow, app/build, wrapper, or QS Lab paths so progress-only edits do not start builds.
-- **Tests:** Local runner passed 24 Python tests and 3 Java assertions. GitHub Actions run `51840127272`: host QS Lab job passed. The Android build job was cancelled during SDK setup when the workflow was updated; its retry was accepted and is currently pending.
-- **Test boundary:** No Gradle build success has been recorded yet. The host simulator is a contract model, not production-hook execution, Samsung UI emulation, LSPosed runtime, or device testing.
-- **Environment:** Java 21 and Python 3.13 available locally; no local Gradle/Android SDK.
-- **Next action:** Verify the retried Android CI job; fix only evidenced build/workflow failures, then start the minimal module foundation and source cleanup.
+- **Latest verified code/workflow commit:** `a78da5cd1d3a14f0e78ea339649fca6c068c926d`
+- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab and CI established; Phase 3 — Minimal module foundation starting.
+- **Completed:** Added the host QS Lab, source audit, CI workflow, and SDK setup correction. Progress documentation is top-first; docs-only changes are excluded from CI triggers.
+- **Tests:** Local: 24 Python tests and 3 Java assertions passed. GitHub Actions run `51840342947`: QS contract job passed; Android SDK setup passed; `./gradlew clean testDebugUnitTest assembleDebug` passed.
+- **Failure corrected:** Initial SDK action attempted obsolete package `tools`; switching to setup-android v4 with `platform-tools` resolved setup.
+- **Verification boundary:** This is a successful build of the original upstream scaffold. No new QS hook has been implemented, and no LSPosed/SystemUI runtime or device test has been run.
+- **Next action:** Replace the tablet-oriented entry point, preferences, and preview-heavy settings app with the minimal 4–8 portrait-column foundation; then add production geometry code shared with the QS Lab.
 
 ## Current State
 
@@ -139,4 +139,13 @@ Before relying on this file, compare its latest edit commit with the current bra
 - GitHub run `51840127272` host job passed. Its first Android job was cancelled during SDK setup by a concurrent workflow update; an explicit retry was accepted and is pending. Do not label Android build passed until the retry completes.
 - No production source has been deleted or modified; no device tests performed.
 - Next action: verify the Android retry and then begin the minimal module foundation / targeted cleanup.
+
+
+
+### 2026-12-26 — Baseline CI verified
+- GitHub Actions run `51840342947` passed both jobs: QS Lab host tests and the upstream Android debug scaffold build/unit-test task.
+- Android SDK setup was corrected to use setup-android v4 and install only platform-tools plus Android API 36 / Build Tools 36.0.0.
+- The workflow's path filters mean changes to PROGRESS.md alone do not start builds.
+- The Android pass verifies the untouched upstream scaffold only; no focused Quick Settings hook or device behavior has been implemented/tested.
+- Next action: begin the minimal app/entry-point foundation and remove the upstream tablet feature cluster in dependency-safe batches.
 
