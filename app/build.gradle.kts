@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
-        versionCode = 20
-        versionName = "0.6.0-rework"
+        versionCode = 21
+        versionName = "0.7.0-qs-test"
     }
 
     signingConfigs {
