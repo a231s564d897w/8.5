@@ -10,7 +10,7 @@
 - **Geometry correction:** `GridLayout` / `QSPanelItemAdapter` now preserve Multi-SIM's independent span sidecar through selected-panel normalization. Added host and Android unit-test cases plus a Multi-SIM test stand-in. The host/Gradle tests have **not** been run yet; they are included in the single final workflow run.
 - **Available-page boundary:** the common `SpannableGridKt` renderer is widened for portrait calls, and the mapped `QuickPanelViewModelImpl.commitAddTile*` path receives the selected GridStore width. Remove transaction bounds are hooked when a matching method exists. A distinct available-page renderer/state store has **not** been independently mapped; the new runtime log detects when the available page actually traverses the shared renderer. Do not describe this issue as device-fixed before that path is observed.
 - **Release gate prepared:** app version is now `0.7.0-qs-test` / versionCode `21`. The release workflow now requires both behavior-hook classes in the APK and labels the artifact as a behavior-hook candidate with device verification pending.
-- **Current staging HEAD:** `0352522a7af98f2cb2aadcb5c0a26271117df635`. Source contents were fetched back from GitHub and reviewed; no APK build or phone test has been run.
+- **Current staging HEAD:** `ef417201c79d51c99bda047d1166c4a2d302cfc3`. Source contents were fetched back from GitHub and reviewed; no APK build or phone test has been run.
 - **Issue status:** resize hooks IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 geometry hooks IMPLEMENTED / DEVICE TEST PENDING; available-page Add/Remove PARTIALLY INTEGRATED / SEPARATE PAGE PATH NEEDS RUNTIME CONFIRMATION.
 - **Exact next action:** finish the source/workflow review, then merge staging into `rework` once. That push should start the single intended Android release workflow. Do not push intermediate changes to `rework`.
 
@@ -29,7 +29,7 @@
 
 - **Updated:** 2026-12-26
 - **Reference branch:** `main` preserved; no changes made.
-- **Integration branch:** `qs-fixes-staging`, HEAD `0352522a7af98f2cb2aadcb5c0a26271117df635`.
+- **Integration branch:** `qs-fixes-staging`, HEAD `ef417201c79d51c99bda047d1166c4a2d302cfc3`.
 - **Target branch:** `rework`, still at clean baseline `c205c4b0669f131c1564e7233bbd3a6c1b912cfe`.
 - **Implementation:** portrait grid/editor and resize hooks are committed on staging; native available-page path has shared-renderer and Add/Remove bounds integration but still requires runtime confirmation.
 - **Build pipeline:** final workflow updated to require behavior hook classes. No build has run on staging; only one build is intended after merge.
