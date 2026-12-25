@@ -17,4 +17,4 @@ From this directory, execute:
 
 The runner uses Python 3's standard library and the JDK compiler/runtime. It checks the contract inventory, portrait layout normalization, collision reflow, resize constraints, add/remove, dynamic-position separation, and save/reload behavior. It also tests recursive Java reflection lookup for inherited interface default methods and superclass declarations.
 
-As production geometry code is introduced, move shared rules into pure-Java production classes and have this lab execute those exact classes. Do not allow a separate mock implementation to pass independently of production code.
+The runner now compiles the production GridColumns.java directly and checks it through Java host assertions. The broader geometry/editor model is still a separate contract model; as production geometry logic is introduced, move those shared rules into pure-Java production classes and have this lab execute those exact classes. Do not allow a separate mock implementation to pass independently of production code.

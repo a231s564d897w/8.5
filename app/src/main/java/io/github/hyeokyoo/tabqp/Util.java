@@ -1,38 +1,22 @@
 package io.github.hyeokyoo.tabqp;
 
-import android.content.Context;
-import android.content.res.Configuration;
-
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
-/** Small helpers shared by every hook class. */
+/** Minimal logging and system-property helpers shared by the SystemUI hooks. */
 final class Util {
-    private static final String TAG = "TabQP";
+    private static final String TAG = "QSGrid";
 
-    static void log(String msg) {
-        XposedBridge.log(TAG + ": " + msg);
+    static void log(String message) {
+        XposedBridge.log(TAG + ": " + message);
     }
 
-    static int dp(Context ctx, float dp) {
-        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    static boolean isLandscape(Context ctx) {
-        return ctx.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-    }
-
-    /** Resource id in the context's own package, or 0. */
-    static int resId(Context ctx, String name, String type) {
-        return ctx.getResources().getIdentifier(name, type, ctx.getPackageName());
-    }
-
-    /** System property value, or "" when unset or unreadable. */
     static String sysProp(String key) {
         try {
-            Object v = XposedHelpers.callStaticMethod(Class.forName("android.os.SystemProperties"), "get", key, "");
-            return v == null ? "" : (String) v;
-        } catch (Throwable t) {
+            Object value = XposedHelpers.callStaticMethod(
+                    Class.forName("android.os.SystemProperties"), "get", key, "");
+            return value == null ? "" : (String) value;
+        } catch (Throwable ignored) {
             return "";
         }
     }

@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 20
+        versionName = "0.6.0-rework"
     }
 
     signingConfigs {
@@ -46,6 +46,7 @@ android {
             }
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -54,4 +55,5 @@ android {
 
 dependencies {
     compileOnly("de.robv.android.xposed:api:82")
+    testImplementation("junit:junit:4.13.2")
 }
