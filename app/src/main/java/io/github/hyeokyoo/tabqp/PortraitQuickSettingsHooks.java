@@ -494,7 +494,39 @@ final class PortraitQuickSettingsHooks {
 
     private static void hookGridStoreBounds(ClassLoader loader) throws Exception {
         Class<?> gridStore = XposedHelpers.findClass(GRID_STORE, loader);
+        Class<?> panelStore = XposedHelpers.findClass(PANEL_STORE, loader);
         Class<?> intRect = XposedHelpers.findClass("androidx.compose.ui.unit.IntRect", loader);
+
+        // GridStoreImpl is created before the renderer's measured-size callback runs.
+        // Samsung's LoadEventCoordinator can validate/drop portrait tiles during that gap.
+        // Publish the selected width immediately after the native store constructor so its
+        // first overlap/bounds pass cannot still use the stock four-column width.
+        Constructor<?> gridStoreConstructor = gridStore.getDeclaredConstructor(panelStore);
+        gridStoreConstructor.setAccessible(true);
+        XposedBridge.hookMethod(gridStoreConstructor, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (!isPortrait()) return;
+                try {
+                    Object panel = param.args[0];
+                    liveGridStore = param.thisObject;
+                    selectedPanelStore = panel;
+                    syncGridStoreWidth(param.thisObject, Prefs.portraitColumns());
+                    Object state = XposedHelpers.getObjectField(param.thisObject, "_currentGridSize");
+                    Object size = XposedHelpers.callMethod(state, "getValue");
+                    long packed = XposedHelpers.getLongField(size, "packedValue");
+                    int actualColumns = (int) (packed >> 32);
+                    int rows = (int) packed;
+                    Util.log("GridStore constructor geometry ready before tile loading: "
+                            + actualColumns + "x" + rows + " (selected="
+                            + Prefs.portraitColumns() + ")");
+                } catch (Throwable t) {
+                    Util.log("early GridStore constructor width sync skipped: " + t);
+                }
+            }
+        });
+        Util.log("portrait early GridStore constructor hook installed");
+
         int count = 0;
 
         for (Method method : gridStore.getDeclaredMethods()) {
