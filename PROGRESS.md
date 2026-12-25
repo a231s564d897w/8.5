@@ -2,6 +2,15 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
+## Latest Update — 2026-12-26 — StateFlow reflection fix built; Add placement width added
+
+- CI run **14** on `qs-fixes-2-staging` passed the focused QS Lab checks, `testReleaseUnitTest`, `assembleRelease`, signing, and artifact upload. It includes the `IntSize.box-impl(long)` initialization required by the StateFlow writer correction.
+- A second pass over the DEX constants found an additional Add-path width check in `QuickSettingSceneViewModel.canPlaceTopLeft-Bjo55l4(Spannable)`: it selects 4 columns for PORTRAIT / 8 otherwise before calling `TilePackingKt.buildPreciseEmptySpaces$default(int,List)`.
+- Commit `9e154ca34d0e585501d0eefba5540bf8c83960a0` adds a ThreadLocal-scoped hook around `canPlaceTopLeft` and widens only that call's empty-space packing width. Other TilePacking callers remain untouched.
+- CI run **15** was triggered for this Add-placement correction; its host checks, Gradle tests/build, signing, and artifact upload are pending.
+- The Add audit is now: placement calculation uses selected width; `commitAddTile` receives selected GridStore bounds. Remove remains `QuickSettingSceneViewModel.deleteItem(String)`.
+- No merge to `rework`, no change to `main`, and no phone runtime test has occurred.
+
 ## Latest Update — 2026-12-26 — First staging build passed; runtime reflection correction queued for rebuild
 
 - CI run **13** on `qs-fixes-2-staging` completed successfully: focused QS Lab host checks, `testReleaseUnitTest`, `assembleRelease`, fixed-certificate signing, and artifact upload all passed.
