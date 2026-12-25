@@ -5,13 +5,12 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Latest reduced source commit under CI:** `a02b610812a89b4629d092b432e64de7427dd0ad`
-- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation implemented.
-- **Completed:** Removed the tablet-only source cluster, tablet artwork, Korean strings/README, preview/Material settings dependencies, and promo metadata. Replaced the settings activity with a small native 4–8 portrait selector and confirmed SystemUI restart. Rewrote the entry point, preference bridge, class constants, minimal logger, manifest/resources, privacy and build/test docs. Kept SafeMode and the GPL/Gradle/Xposed foundation.
-- **Shared production logic:** Added the pure-Java GridColumns width clamp. QS Lab now compiles that production file for its Java assertions; Android JUnit tests also target it.
-- **Tests:** Local isolated lab run passed 29 Python tests and 9 Java assertions against a copied production GridColumns source. GitHub Actions run `51840971179`: host QS/privacy job passed against the branch source; Android Gradle build is still running.
-- **Test boundary:** No renderer, GridStore, edit, resize, available-tile, or persistence hooks are implemented yet. No successful Gradle result for the reduced foundation has been recorded yet; no LSPosed/device test.
-- **Next action:** Verify run `51840971179`; fix any build issue, then implement the production grid geometry engine and make QS Lab exercise the same Java code.
+- **Latest reduced source commit verified:** `a02b610812a89b4629d092b432e64de7427dd0ad`
+- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation build-verified; Phase 4 — Shared production geometry starting.
+- **Completed:** Removed the upstream tablet feature cluster, artwork, localization, and Material preview/settings code. Replaced the settings screen with a native 4–8 portrait selector and explicit-confirmation SystemUI restart. Rewrote the main-process entry point and one-key shared preference bridge. Added production GridColumns and connected the QS Lab host runner to that source.
+- **Tests:** GitHub Actions run `51840971179` passed both jobs. Host QS/privacy tests passed; Gradle `clean testDebugUnitTest assembleDebug` passed on the reduced foundation. Local isolated lab passed 29 Python tests and 9 Java assertions.
+- **Verification boundary:** The settings app stores the column preference, but MainHook deliberately has no renderer/GridStore/resize/editor hooks yet. No LSPosed runtime or device test has been run. Do not install this foundation as a working QS release.
+- **Next action:** Implement a pure-Java production grid geometry engine and have the QS Lab execute those exact classes before adding SystemUI hook adapters.
 
 ## Current State
 
@@ -159,4 +158,13 @@ Before relying on this file, compare its latest edit commit with the current bra
 - Local lab: 29 Python tests and 9 Java assertions passed in the isolated workspace. GitHub Actions run `51840971179` host job passed on branch sources; Android Gradle job pending at checkpoint time.
 - No core QS hooks have been implemented or device-tested.
 - Next action: complete Gradle build validation, then implement/test renderer, edit-focus, and GridStore geometry as shared production logic.
+
+
+
+### 2026-12-26 — Reduced foundation passes CI
+- GitHub Actions run `51840971179` passed both QS Lab/privacy checks and Android Gradle `clean testDebugUnitTest assembleDebug`.
+- The app is now a minimal native settings surface with one portrait width preference; the Material dependency and tablet visuals/features are removed.
+- Host-side tests compile the real production GridColumns class. The broader grid/editor model remains a contract simulator pending shared production geometry.
+- MainHook currently gates only the main SystemUI process and logs the configured preference; no portrait rendering, focus, GridStore, resize, available-tile, or persistence hook has been added yet.
+- Next action: implement pure-Java production geometry and test it directly through the lab.
 
