@@ -45,12 +45,16 @@ final class PortraitQuickSettingsHooks {
     private static final String DATA_STORE_EMITTER =
             Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
     private static final String GRID_TILE_DATA = Stock.QS + "domain.model.GridTileData";
+    private static final String QUICK_SETTING_GRID = Stock.QS + "ui.panel.QuickSettingTileGridKt";
+    private static final String TILE_LOAD_POSTPROCESSOR = Stock.QS + "data.datasource.TileLoadPostprocessorKt";
+    private static final String POSTPROCESSOR_OUTPUT = Stock.QS + "data.datasource.model.PostprocessorOutput";
     private static final String SPANNABLE_GRID = Stock.QS + "ui.base.spannablegrid.SpannableGridKt";
     private static final String GRID_FOCUS =
             Stock.QS + "ui.base.spannablegrid.GridCellFocusState";
     private static final String GRID_GEOMETRY = "com.android.systemui.samsung.common.GeometryKt";
     private static final String MARKER_FILE = "tabqp_portrait_layout_columns_v3";
     private static final String SAVE_EXTRA = "tabqp_pending_portrait_save";
+    private static final String POSTPROCESSOR_COLUMNS_EXTRA = "tabqp_postprocess_columns";
     private static final long SAVE_TTL_MS = 120_000L;
     private static final int MAX_PENDING_SAVES = 16;
 
@@ -61,6 +65,7 @@ final class PortraitQuickSettingsHooks {
     private static volatile Object selectedPanelStore;
     private static volatile Object liveGridStore;
     private static volatile QSPanelItemAdapter panelAdapter;
+    private static volatile GridTileDataAdapter gridTileDataAdapter;
     private static volatile int runtimeColumns = GridColumns.DEFAULT;
     private static volatile boolean markerLoaded;
     private static volatile boolean portraitEditing;
@@ -71,6 +76,10 @@ final class PortraitQuickSettingsHooks {
 
     private static volatile boolean rendererLogged;
     private static volatile boolean availableRendererLogged;
+    private static volatile boolean gridComposableLogged;
+    private static volatile boolean availableGridComposableLogged;
+    private static volatile boolean postprocessorLogged;
+    private static volatile boolean availablePostprocessorLogged;
     private static volatile boolean focusLogged;
     private static volatile boolean reorderLogged;
     private static volatile boolean addLogged;
@@ -78,6 +87,8 @@ final class PortraitQuickSettingsHooks {
     static void install(ClassLoader loader) {
         if (!INSTALLED.compareAndSet(false, true)) return;
 
+        installStep("QuickSettingTileGrid parent width", () -> hookQuickSettingTileGrid(loader));
+        installStep("portrait GridTileData load/repack", () -> hookPortraitTileLoadPostprocessor(loader));
         installStep("portrait grid renderer", () -> hookRenderer(loader));
         installStep("portrait edit focus", () -> hookFocus(loader));
         installStep("scene store capture", () -> hookSceneStoreCapture(loader));
@@ -103,6 +114,176 @@ final class PortraitQuickSettingsHooks {
         } catch (Throwable t) {
             Util.log(label + " hook unavailable: " + t);
         }
+    }
+
+    private static void hookQuickSettingTileGrid(ClassLoader loader) throws Exception {
+        Class<?> grid = XposedHelpers.findClass(QUICK_SETTING_GRID, loader);
+        int count = 0;
+
+        for (Method method : grid.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!method.getName().startsWith("QuickSettingTileGrid")
+                    || method.getName().contains("$")
+                    || p.length < 3 || p[1] != long.class || p[2] != long.class) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait() || !(param.args[1] instanceof Long)) return;
+                    int columns = Prefs.portraitColumns();
+                    if (columns <= GridColumns.MIN || columns > GridColumns.MAX) return;
+
+                    long packed = (Long) param.args[1];
+                    int stockColumns = (int) (packed >> 32);
+                    if (stockColumns != GridColumns.MIN) return;
+
+                    param.args[1] = pack(columns, (int) packed);
+                    if (!gridComposableLogged) {
+                        gridComposableLogged = true;
+                        Util.log("QuickSettingTileGrid parent size changed from "
+                                + stockColumns + " to " + columns + " portrait columns");
+                    }
+                    if (!availableGridComposableLogged && isAvailablePageCall()) {
+                        availableGridComposableLogged = true;
+                        Util.log("available-tile page also receives the selected "
+                                + columns + "-column parent grid size");
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) {
+            throw new NoSuchMethodException("QuickSettingTileGrid composable (packed IntSize arg 1)");
+        }
+        Util.log("portrait QuickSettingTileGrid parent hooks installed: " + count);
+    }
+
+    private static void hookPortraitTileLoadPostprocessor(ClassLoader loader) throws Exception {
+        Class<?> postprocessor = XposedHelpers.findClass(TILE_LOAD_POSTPROCESSOR, loader);
+        Class<?> outputType = XposedHelpers.findClass(POSTPROCESSOR_OUTPUT, loader);
+        Class<?> tileType = XposedHelpers.findClass(GRID_TILE_DATA, loader);
+        Class<?> screenType = XposedHelpers.findClass(Stock.QS + "ui.panel.ScreenType", loader);
+
+        Field dynamicTiles = findRequiredField(
+                outputType, "dynamicTileIncludedGridTileDataList", List.class);
+        Field repackedTiles = findRequiredField(
+                outputType, "repackUpdatedGridTileDataList", List.class);
+        Constructor<?> outputConstructor = outputType.getDeclaredConstructor(List.class, List.class);
+        outputConstructor.setAccessible(true);
+        GridTileDataAdapter adapter = new GridTileDataAdapter(tileType);
+        gridTileDataAdapter = adapter;
+
+        int count = 0;
+        for (Method method : postprocessor.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"processPostLoad".equals(method.getName())
+                    || p.length != 4
+                    || p[0] != List.class || p[1] != List.class
+                    || p[2] != boolean.class || p[3] != screenType
+                    || method.getReturnType() != outputType) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait() || Prefs.portraitColumns() <= GridColumns.MIN
+                            || !"PORTRAIT".equals(String.valueOf(param.args[3]))
+                            || !Boolean.TRUE.equals(param.args[2])) {
+                        return;
+                    }
+
+                    List<?> dynamicInput = (List<?>) param.args[0];
+                    List<?> updatedInput = (List<?>) param.args[1];
+                    if (!adapter.supports(dynamicInput) || !adapter.supports(updatedInput)) {
+                        Util.log("TileLoadPostprocessor left stock repack enabled: input list contract changed");
+                        return;
+                    }
+
+                    param.setObjectExtra(POSTPROCESSOR_COLUMNS_EXTRA, Prefs.portraitColumns());
+                    // One UI 8.5 hard-codes portrait post-load repacking to four columns.
+                    // The matching after-hook reflows both returned data lists to the selected width.
+                    param.args[2] = Boolean.FALSE;
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object columnsValue = param.getObjectExtra(POSTPROCESSOR_COLUMNS_EXTRA);
+                    if (!(columnsValue instanceof Integer) || param.getThrowable() != null) return;
+
+                    try {
+                        Object result = param.getResult();
+                        if (result == null || !outputType.isInstance(result)) {
+                            throw new IllegalStateException("processPostLoad returned unexpected PostprocessorOutput");
+                        }
+
+                        List<?> dynamic = (List<?>) dynamicTiles.get(result);
+                        List<?> updated = (List<?>) repackedTiles.get(result);
+                        int columns = (Integer) columnsValue;
+                        int multiSimWidth = PortraitResizeHooks.readMultiSimSpanWidth(columns);
+
+                        List<?> dynamicFixed = adapter.normalize(
+                                dynamic, GridColumns.MIN, columns, true, multiSimWidth);
+                        List<?> updatedFixed = updated == dynamic ? dynamicFixed
+                                : adapter.normalize(updated, GridColumns.MIN, columns, true, multiSimWidth);
+
+                        if (dynamicFixed != dynamic || updatedFixed != updated) {
+                            Object rebuilt = outputConstructor.newInstance(dynamicFixed, updatedFixed);
+                            param.setResult(rebuilt);
+                        }
+
+                        if (!postprocessorLogged) {
+                            postprocessorLogged = true;
+                            Util.log("TileLoadPostprocessor bypassed stock four-column portrait repack; "
+                                    + "reflowed " + sizeOf(dynamicFixed) + " dynamic and "
+                                    + sizeOf(updatedFixed) + " updated entries into " + columns
+                                    + " columns (Multi-SIM span=" + multiSimWidth + ")");
+                        }
+                        if (!availablePostprocessorLogged && isAvailablePageCall()) {
+                            availablePostprocessorLogged = true;
+                            Util.log("available-tile loading traversed the widened portrait postprocessor");
+                        }
+                    } catch (Throwable t) {
+                        Util.log("portrait TileLoadPostprocessor reflow failed after stock repack bypass: " + t);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) {
+            throw new NoSuchMethodException(
+                    "TileLoadPostprocessorKt.processPostLoad(List,List,boolean,ScreenType)");
+        }
+        Util.log("portrait TileLoadPostprocessor hooks installed: " + count
+                + "; stock portrait repack disabled only for verified GridTileData inputs");
+    }
+
+    private static Field findRequiredField(Class<?> type, String name, Class<?> fieldType)
+            throws NoSuchFieldException {
+        for (Class<?> current = type; current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            try {
+                Field field = current.getDeclaredField(name);
+                if (field.getType() != fieldType) {
+                    throw new NoSuchFieldException(name + " has unexpected type " + field.getType());
+                }
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException e) {
+                if (e.getMessage() != null && e.getMessage().startsWith(name + " has unexpected type")) {
+                    throw e;
+                }
+            }
+        }
+        throw new NoSuchFieldException(type.getName() + "." + name);
+    }
+
+    private static int sizeOf(List<?> values) {
+        return values == null ? 0 : values.size();
     }
 
     private static void hookRenderer(ClassLoader loader) throws Exception {
