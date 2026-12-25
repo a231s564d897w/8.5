@@ -5,13 +5,13 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **HEAD audited:** `13513f8c6f768dcfcfdbef1d3d509e940b2965af`
-- **Phase:** 1 — Source/dependency audit completed; Phase 2 — QS Lab prototype executed locally.
-- **Completed:** Upstream Java dependency review; focused KEEP/REWRITE/REMOVE classification recorded in `tools/qs-lab/SOURCE_AUDIT.md`; local host-side QS contract model and regression tests created under `/mnt/data/qs-lab`.
-- **Tests actually run:** 24 Python contract/model tests passed; 3 Java recursive-reflection lookup assertions passed; Python `compileall` passed.
-- **Test boundary:** Fixtures use synthetic tile identities constrained by verified DEX contracts and recorded runtime observations. They test a contract model, not production hooks, Samsung rendering, LSPosed, or device behavior. The harness is local and not yet committed into the branch.
-- **Environment:** Java 21, `javac`, and Python 3.13 available. No local Gradle installation or Android SDK; local GitHub clone blocked by DNS. No Gradle or device test run.
-- **Next action:** Integrate the QS Lab runner and its fixtures into `rework`, then wire the model checks into CI before trimming production sources.
+- **Current HEAD:** `5dbf1384baa1d5d803bdb3f5301e626698bd565c`
+- **Phase:** 1 — Source/dependency audit complete; Phase 2 — QS Lab integrated.
+- **Completed:** Added `tools/qs-lab/` to the branch: One UI 8.5 DEX contract fixture, synthetic regression scenarios, host-side layout/editor model, Java recursive reflection lookup tests, and runner.
+- **Tests actually run before commit:** 24 Python tests passed; 3 Java assertions passed. The same source files were fetched back from GitHub and verified after commit.
+- **Test boundary:** This is a contract simulator, not production-hook execution or Samsung UI emulation. No Gradle build, GitHub Actions run, LSPosed runtime test, or device test has run yet.
+- **Environment:** Java 21 and Python 3.13 available; no local Gradle/Android SDK. Use GitHub Actions for Android Gradle build.
+- **Next action:** Add a `rework` branch CI workflow that runs the QS Lab and Android Gradle tests/build; then begin minimal module foundation and targeted upstream cleanup.
 
 ## Current State
 
@@ -125,3 +125,10 @@ Before relying on this file, compare its latest edit commit with the current bra
 - Limitations: the test model is not yet wired to production hooks; no Gradle build, CI run, LSPosed runtime, or device test.
 - Next action: integrate the QS Lab tests and CI gate into `rework`, then begin removing the upstream tablet-only source cluster.
 
+
+
+### 2026-12-26 — QS Lab integrated into clean branch
+- Added `tools/qs-lab/model.py`, DEX and runtime fixture JSON, synthetic regression scenarios, Python tests, Java recursive MethodResolver and host tests, README, and executable runner.
+- Verified current `rework` HEAD is `5dbf1384baa1d5d803bdb3f5301e626698bd565c`; fetched the committed files back from GitHub.
+- Tests before commit: 24 Python tests passed and 3 Java reflection assertions passed. No Android Gradle, CI, LSPosed, or device test.
+- Next action: add branch CI for the lab and Android build, then prepare the minimum One UI 8.5 module foundation.
