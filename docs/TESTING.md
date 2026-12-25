@@ -1,8 +1,8 @@
-# S10e portrait Quick Settings device test procedure
+# One UI 8.5 Portrait Quick Settings Device Test Procedure
 
 ## Test target
 
-Samsung Galaxy S10e SM-G970F Exynos, ApricityROM One UI 8.5 Beta v2.0, Android 16, using the supplied SystemUI build.
+One UI 8.5, Android 16, using the target SystemUI build.
 
 The module scope is only `com.android.systemui`. It modifies the portrait Quick Settings grid and resize limits; Samsung retains ownership of the tile list, editing, persistence, and rollback.
 
@@ -12,8 +12,7 @@ The module scope is only `com.android.systemui`. It modifies the portrait Quick 
 2. Select the latest successful `main` run for the commit being tested.
 3. Download the artifact named `tab-quick-panel-aosp-testkey-<commit>`.
 4. Verify the APK checksum included in the artifact.
-5. The old CI releases had per-run certificates whose private keys are no longer available. The first install signed with the fixed AOSP testkey must replace the older installed package once; uninstall the old package only for this one-time signer migration.
-6. After installing that fixed-signer build, later releases use the same certificate and update in place. Do not uninstall, clear app data, re-grant permissions, or retoggle LSPosed/Vector for routine builds.
+5. Install the APK. All builds use the same pinned AOSP `testkey` certificate and update in place without uninstalling or clearing app data.
 
 ## Check the Material settings screen
 
@@ -61,14 +60,8 @@ Attempt a placement Samsung rejects. Confirm Samsung restores the original layou
 
 Landscape is out of scope. Confirm portrait hooks do not run in landscape and the stock landscape panel remains unchanged.
 
-## Signing/update behavior
-
-All builds use the same pinned AOSP generic development `testkey`. The workflow verifies the checked-in private-key/certificate blob IDs and the APK certificate fingerprint before upload. No per-build key is generated. One migration from the previous discarded per-run signer is necessary; later same-key APKs must update in place without uninstalling or re-toggling the module.
-
-The AOSP test key is publicly known and development-only. It is suitable only for this personal development build, not a production/public app.
-
 ## Result recording
 
 For each run, record the commit SHA, workflow run, APK SHA-256, selected width, operation, observed result, and relevant Vector/LSPosed excerpt. Redact personal identifiers before sharing.
 
-Do not label the feature fixed until 4–8-column geometry, movement, add/remove, Quick Tile Box width, Multi-SIM resize affordance, resize persistence, editor reopen, and SystemUI restart all pass on the S10e.
+Do not label the feature fixed until 4–8-column geometry, movement, add/remove, Quick Tile Box width, Multi-SIM resize affordance, resize persistence, editor reopen, and SystemUI restart all pass on-device.

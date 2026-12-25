@@ -44,7 +44,9 @@ final class PortraitResizeLimits {
     };
 
     private static final String[] CONSTRAINT_CLASSES = {
-            GRID_TILE_ITEM, ITEMS + "BarWithTile", MEDIA_PLAYER, MULTI_SIM
+            GRID_TILE_ITEM, ITEMS + "Bar", ITEMS + "BarWithTile",
+            ITEMS + "LegacyMediaPlayer", MEDIA_PLAYER, MULTI_SIM,
+            ITEMS + "QuickTile", ITEMS + "QuickTileDrawer"
     };
 
     static void install(ClassLoader cl) throws Exception {

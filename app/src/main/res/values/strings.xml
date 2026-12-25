@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">S10e Quick Settings Grid</string>
-    <string name="module_description">Expand the Samsung Galaxy S10e portrait Quick Settings grid from 4 to 8 columns.</string>
+    <string name="app_name">One UI 8.5 Quick Settings Grid</string>
+    <string name="module_description">Expand the One UI 8.5 portrait Quick Settings grid from 4 to 8 columns.</string>
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
 
-    <string name="settings_subtitle">Samsung Galaxy S10e · One UI 8.5 · Android 16</string>
+    <string name="settings_subtitle">One UI 8.5 · Android 16</string>
     <string name="pref_portrait_columns_title">Portrait Quick Settings columns</string>
     <string name="pref_portrait_columns_desc">Choose the grid width used by Samsung\'s Quick Settings editor. The stock width is 4 columns; expanded widths range from 5 to 8.</string>
     <string name="selected_columns">%1$d columns selected</string>
@@ -17,7 +17,7 @@
     <string name="preferences_unavailable">Shared preferences are unavailable. Check that this module is enabled and scoped to System UI.</string>
     <string name="pref_saved">Grid width saved.</string>
     <string name="pref_save_failed">Could not save the grid width.</string>
-    <string name="scope_note">This module changes only the portrait Quick Settings grid and tile resize limits. Samsung continues to manage tile ordering, edit transactions, saving, and rollback. Target: the supplied S10e One UI 8.5 SystemUI build. Other firmware is unverified.</string>
+    <string name="scope_note">This module changes only the portrait Quick Settings grid and tile resize limits. Samsung continues to manage tile ordering, edit transactions, saving, and rollback. Target: One UI 8.5 SystemUI. Other firmware is unverified.</string>
     <string name="restart_confirm_title">Restart System UI?</string>
     <string name="restart_confirm_msg">System UI will briefly close and restart. The screen may return to the lock screen.</string>
     <string name="action_restart_now">Restart now</string>

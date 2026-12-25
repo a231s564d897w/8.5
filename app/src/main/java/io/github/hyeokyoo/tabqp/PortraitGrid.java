@@ -786,7 +786,7 @@ final class PortraitGrid {
                     protected void beforeHookedMethod(MethodHookParam param) {
                         if (!isPortraitConfiguration() || param.getThrowable() != null) return;
                         try {
-                            Object store = XposedHelpers.getObjectField(param.thisObject, "$delegate_2");
+                            Object store = XposedHelpers.getObjectField(param.thisObject, "$$delegate_2");
                             int width = findMultiSimSpanWidth(readCurrentPanelItems(store));
                             param.setObjectExtra("tabqp_multisim_width_before", width);
                         } catch (Throwable t) {
@@ -904,6 +904,7 @@ final class PortraitGrid {
         String vmName = Stock.QS + "ui.panel.QuickPanelViewModelImpl";
         String sceneVmName = Stock.QS + "ui.panel.QuickSettingSceneViewModel";
         String storeName = Stock.QS + "ui.panel.GridStoreImpl";
+        String reorderVmName = Stock.QS + "ui.panel.ReorderViewModelImpl";
         for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
             if (vmName.equals(frame.getClassName())
                     && (frame.getMethodName().startsWith("commitAddTile")
@@ -911,10 +912,16 @@ final class PortraitGrid {
                 return true;
             }
             if (sceneVmName.equals(frame.getClassName())
-                    && frame.getMethodName().startsWith("commitDrop")) {
+                    && (frame.getMethodName().startsWith("commitDrop")
+                    || frame.getMethodName().startsWith("commitResize")
+                    || frame.getMethodName().contains("Resize")
+                    || frame.getMethodName().contains("Drop"))) {
                 return true;
             }
             if (storeName.equals(frame.getClassName()) && "checkInBound".equals(frame.getMethodName())) {
+                return true;
+            }
+            if (reorderVmName.equals(frame.getClassName())) {
                 return true;
             }
         }
@@ -1322,7 +1329,9 @@ final class PortraitGrid {
         args[copySpanIdx] = width;
         args[copySpanIdx + 1] = height;
         args[copySpanIdx + 2] = pack(x, y);
-        args[copyMaskIdx] = ~(2 | 4 | 8);
+        args[copyMaskIdx] = ~((1 << (copySpanIdx - 1))
+                | (1 << copySpanIdx)
+                | (1 << (copySpanIdx + 1)));
         return copy.invoke(null, args);
     }
 

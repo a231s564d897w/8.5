@@ -1,16 +1,16 @@
-# S10e 퀵 설정 그리드
+# One UI 8.5 퀵 설정 그리드
 
-**Samsung Galaxy S10e (SM-G970F, Exynos)** 전용 LSPosed / Vector 모듈입니다. 순정 세로 퀵 설정 그리드의 기본 **4열**을 **4, 5, 6, 7, 8열** 중에서 선택할 수 있도록 확장합니다.
+**One UI 8.5 (Android 16)** 전용 LSPosed / Vector 모듈입니다. 순정 세로 퀵 설정 그리드의 기본 **4열**을 **4, 5, 6, 7, 8열** 중에서 선택할 수 있도록 확장합니다.
 
-## 대상 기기
+## 대상
 
-이 수정은 ApricityROM One UI 8.5 Beta v2.0 / Android 16을 실행하는 프로젝트의 Galaxy S10e를 대상으로 개발합니다. 해당 SystemUI의 DEX 구조를 직접 확인했습니다. 다른 S10e 펌웨어, One UI 빌드, 기기 및 ROM 포트와의 호환성은 확인되지 않았습니다.
+One UI 8.5 (Android 16) SystemUI DEX 계약(`com.android.systemui`)을 기준으로 개발되었습니다. 다른 One UI 버전, 펌웨어 빌드 또는 기기와의 호환성은 확인되지 않았습니다.
 
 ## 변경하는 기능
 
 - 세로 Quick Settings Compose 그리드 렌더러에 선택한 열 수를 전달합니다.
 - 편집 포커스 그리드에도 동일한 열 수를 적용합니다.
-- Samsung GridStore의 실시간 경계 및 세로 재정렬 경로를 선택한 너비와 현재 행 수에 맞춥니다.
+- Samsung `GridStore`의 실시간 경계 및 세로 재정렬 경로를 선택한 너비와 현재 행 수에 맞춥니다.
 - 타일 크기 조절 제한과 span 검증을 선택한 그리드 너비(최대 8열)까지 확장합니다.
 - 기본값은 4열입니다. 설정이 없거나 읽히지 않으면 순정 4열을 유지합니다.
 
@@ -22,14 +22,14 @@
 
 ## 의도적으로 제외한 기능
 
-이 프로젝트는 태블릿용 원본 기능을 유지하지 않습니다. 듀얼 셰이드, 알림 카드 레이아웃, 2열 알림, 배경 블러, 태블릿 패널 너비, 가로 그리드 편집, 타일 박스 레이아웃, 태블릿 UI 확대 훅을 설치하지 않습니다. 가로 Quick Settings는 Samsung 순정 동작을 유지합니다.
+이 프로젝트는 태블릿용 원본 기능을 유지하지 않습니다. 듀얼 셰이드, 알림 카드 레이아웃, 2열 알림, 배경 블러, 태블릿 패널 너비, 가로 그리드 편집, 타일 박스 내부 레이아웃, 태블릿 UI 확대 훅을 설치하지 않습니다. 가로 Quick Settings는 Samsung 순정 동작을 유지합니다.
 
 Xposed 적용 범위는 `com.android.systemui`만 포함합니다.
 
 ## 설치
 
 1. [main의 최신 성공 **Android Release APK** 워크플로](https://github.com/a231s564d897w/8.5/actions/workflows/android-release.yml)에서 `app-release.apk`와 SHA-256 체크섬을 다운로드해 설치합니다.
-2. LSPosed 또는 Vector에서 **S10e 퀵 설정 그리드**를 활성화하고 **System UI**(`com.android.systemui`) 스코프를 확인합니다.
+2. LSPosed 또는 Vector에서 **One UI 8.5 퀵 설정 그리드**를 활성화하고 **System UI**(`com.android.systemui`) 스코프를 확인합니다.
 3. 앱을 열어 4~8열을 선택합니다.
 4. **System UI 재시작**을 누르고 확인합니다.
 
@@ -37,7 +37,7 @@ Xposed 적용 범위는 `com.android.systemui`만 포함합니다.
 
 ## CI 서명 안내
 
-각 CI 실행은 임시 서명 키를 새로 생성해 APK에 서명하고 검증한 뒤 러너에서 삭제합니다. 개인 키는 Git에 저장하거나 아티팩트에 포함하지 않습니다. 실행마다 서명자가 달라지므로 이전 CI APK 위에 새 APK를 업데이트 설치할 수 없습니다. 다른 실행의 APK를 설치하려면 기존 모듈 앱을 먼저 삭제해야 합니다. 앱 설정도 함께 삭제되므로 열 수와 LSPosed / Vector 스코프를 다시 확인해야 합니다.
+CI 및 로컬 릴리스 빌드는 저장소에 포함된 공용 AOSP 개발용 `testkey`(`ci/signing/`)로 서명하며, 고정된 Git blob ID 및 인증서 SHA-256 지문을 검증합니다. 모든 빌드가 동일한 서명 인증서를 사용하므로, 새 빌드를 앱 삭제나 설정 초기화 없이 덮어쓰기 업데이트할 수 있습니다. AOSP `testkey`는 공개된 개발용 키이며 상용 프로덕션 키가 아닙니다.
 
 ## 빌드
 
@@ -48,13 +48,13 @@ python3 scripts/check_scope.py
 bash scripts/build-release.sh
 ```
 
-로컬 빌드 스크립트는 시스템 임시 폴더에 PKCS#12 임시 키를 생성하고 빌드가 끝나면 삭제합니다. CI 워크플로도 Release APK 및 SHA-256 체크섬을 14일간 보관합니다.
+자세한 내용은 [docs/BUILDING.md](docs/BUILDING.md)를 참고하세요.
 
-## 현재 검증 상태
+## 현재 상태
 
-2026년 12월 14일 Vector 로그의 최신 SystemUI 세션에서는 이전 세로 그리드 크기 동기화 NPE가 더 이상 기록되지 않았습니다. 5열 GridStore 동기화와 Samsung 순정 드롭/재정렬 동작이 기록되었습니다. 크기 조절 제스처가 5열 대상 span에 도달했지만, 해당 로그에는 모듈의 resize commit 저장 진단이 없습니다. 따라서 4~8열 전체와 크기 조절 저장은 S10e 실기기에서 추가 검증이 필요합니다.
+시각적으로는 세로 퀵 설정 그리드 열 수를 4~8열로 변경할 수 있습니다. 타일 이동, 크기 조절, 편집기 종료 및 SystemUI 재시작 이후 영구 저장 등 실제 동작은 실기기에서 아직 **검증되지 않았습니다**.
 
-[포팅 및 DEX 기록](PORTING_NOTES_8_5.md), [기기 테스트 목록](docs/TESTING.md), [빌드 방법](docs/BUILDING.md)을 참고하세요.
+[기술 포팅 노트](PORTING_NOTES_8_5.md), [기기 테스트 목록](docs/TESTING.md), [빌드 방법](docs/BUILDING.md)을 참고하세요.
 
 ## 개인정보
 

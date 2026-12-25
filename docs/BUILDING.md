@@ -1,4 +1,4 @@
-# Build the S10e Quick Settings Grid release APK
+# Build the One UI 8.5 Quick Settings Grid release APK
 
 ## Requirements
 

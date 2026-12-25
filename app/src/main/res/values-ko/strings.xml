@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">S10e 퀵 설정 그리드</string>
-    <string name="module_description">Samsung Galaxy S10e 세로 퀵 설정 그리드를 4열에서 최대 8열까지 확장합니다.</string>
+    <string name="app_name">One UI 8.5 퀵 설정 그리드</string>
+    <string name="module_description">One UI 8.5 세로 퀵 설정 그리드를 4열에서 최대 8열까지 확장합니다.</string>
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
 
-    <string name="settings_subtitle">Samsung Galaxy S10e · One UI 8.5 · Android 16</string>
+    <string name="settings_subtitle">One UI 8.5 · Android 16</string>
     <string name="pref_portrait_columns_title">세로 퀵 설정 열 수</string>
     <string name="pref_portrait_columns_desc">Samsung 퀵 설정 편집기에 사용할 그리드 너비를 선택합니다. 기본값은 4열이며 5~8열로 확장할 수 있습니다.</string>
     <string name="selected_columns">%1$d열 선택됨</string>
@@ -17,7 +17,7 @@
     <string name="preferences_unavailable">공유 환경설정을 사용할 수 없습니다. 모듈이 활성화되어 있고 System UI 스코프가 선택되어 있는지 확인하세요.</string>
     <string name="pref_saved">그리드 너비를 저장했습니다.</string>
     <string name="pref_save_failed">그리드 너비를 저장하지 못했습니다.</string>
-    <string name="scope_note">이 모듈은 세로 퀵 설정 그리드와 타일 크기 조절 제한만 변경합니다. 타일 순서, 편집 트랜잭션, 저장 및 롤백은 Samsung 순정 기능이 담당합니다. 대상: 제공된 S10e One UI 8.5 SystemUI 빌드. 다른 펌웨어는 검증되지 않았습니다.</string>
+    <string name="scope_note">이 모듈은 세로 퀵 설정 그리드와 타일 크기 조절 제한만 변경합니다. 타일 순서, 편집 트랜잭션, 저장 및 롤백은 Samsung 순정 기능이 담당합니다. 대상: One UI 8.5 SystemUI. 다른 펌웨어는 검증되지 않았습니다.</string>
     <string name="restart_confirm_title">System UI를 재시작할까요?</string>
     <string name="restart_confirm_msg">System UI가 잠시 종료된 후 다시 시작됩니다. 잠금 화면으로 전환될 수 있습니다.</string>
     <string name="action_restart_now">지금 재시작</string>

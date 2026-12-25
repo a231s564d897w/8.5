@@ -1,9 +1,9 @@
 # Privacy Policy
 
-**Project:** S10e Quick Settings Grid  
+**Project:** One UI 8.5 Quick Settings Grid  
 **Package:** `io.github.hyeokyoo.tabqp`
 
-S10e Quick Settings Grid is an offline LSPosed / Vector module. It does not collect, store, transmit, or share personal data.
+One UI 8.5 Quick Settings Grid is an offline LSPosed / Vector module. It does not collect, store, transmit, or share personal data.
 
 ## Data and network
 
