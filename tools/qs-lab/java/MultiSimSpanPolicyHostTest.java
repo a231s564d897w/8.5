@@ -10,11 +10,15 @@ public final class MultiSimSpanPolicyHostTest {
                 "saved three-of-four span should scale to four-of-five");
         require(MultiSimSpanPolicy.restoreSavedWidth(5, 5, 6) == 6,
                 "a deliberately saved full-width span should remain full width");
+        require(MultiSimSpanPolicy.restoreSavedWidth(5, 1, 8) == 4,
+                "one-column saved span must fail closed to the native default");
+        require(MultiSimSpanPolicy.restoreSavedWidth(5, 2, 8) == 4,
+                "two-column saved span must fail closed to the native default");
         require(MultiSimSpanPolicy.restoreSavedWidth(99, 99, 5) == 4,
                 "invalid sidecar must fall back to native four-column default");
         require(MultiSimSpanPolicy.restoreSavedWidth(5, 0, 8) == 4,
                 "invalid zero-width sidecar must fail closed to native default");
-        System.out.println("MultiSimSpanPolicyHostTest: 9 assertions passed");
+        System.out.println("MultiSimSpanPolicyHostTest: 7 groups / 12 assertions passed");
     }
 
     private static void require(boolean value, String message) {
