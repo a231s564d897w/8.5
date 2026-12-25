@@ -19,9 +19,16 @@ final class GridLayout {
         final int width;
         final int height;
         final boolean fullWidth;
+        /** Positive value pins a dynamic tile's span to its separately persisted width. */
+        final int fixedWidth;
 
         Tile(Object payload, Object identity, int x, int y, int width, int height,
              boolean fullWidth) {
+            this(payload, identity, x, y, width, height, fullWidth, 0);
+        }
+
+        Tile(Object payload, Object identity, int x, int y, int width, int height,
+             boolean fullWidth, int fixedWidth) {
             this.payload = payload;
             this.identity = identity;
             this.x = x;
@@ -29,10 +36,12 @@ final class GridLayout {
             this.width = width;
             this.height = height;
             this.fullWidth = fullWidth;
+            this.fixedWidth = fixedWidth;
         }
 
         Tile at(int nextX, int nextY, int nextWidth) {
-            return new Tile(payload, identity, nextX, nextY, nextWidth, height, fullWidth);
+            return new Tile(payload, identity, nextX, nextY, nextWidth, height,
+                    fullWidth, fixedWidth);
         }
     }
 
@@ -46,7 +55,10 @@ final class GridLayout {
         boolean needsNormalization = sourceColumns != targetColumns;
         if (!needsNormalization) {
             for (Tile tile : source) {
-                if (tile != null && tile.fullWidth && tile.width != targetColumns) {
+                if (tile == null) continue;
+                if ((tile.fullWidth && tile.width != targetColumns)
+                        || (tile.fixedWidth > 0
+                        && tile.width != Math.min(targetColumns, tile.fixedWidth))) {
                     needsNormalization = true;
                     break;
                 }
@@ -80,6 +92,8 @@ final class GridLayout {
             int width;
             if (tile.fullWidth) {
                 width = targetColumns;
+            } else if (tile.fixedWidth > 0) {
+                width = Math.max(1, Math.min(targetColumns, tile.fixedWidth));
             } else if (indexed.alreadyExpanded) {
                 width = Math.max(1, Math.min(targetColumns, tile.width));
             } else {

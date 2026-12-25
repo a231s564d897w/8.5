@@ -55,6 +55,21 @@ public final class GridLayoutTest {
     }
 
     @Test
+    public void preservesSeparatelyPersistedDynamicTileWidth() {
+        GridLayout.Tile dynamic = new GridLayout.Tile(
+                "multi-sim", "multi-sim", 0, 0, 4, 1, false, 3);
+        GridLayout.Tile result = GridLayout.normalize(
+                Arrays.asList(dynamic), 4, 6, true).get(0);
+        assertEquals(3, result.width);
+
+        GridLayout.Tile fixedGrid = new GridLayout.Tile(
+                "multi-sim", "multi-sim", 0, 0, 4, 1, false, 3);
+        GridLayout.Tile sameWidthResult = GridLayout.normalize(
+                Arrays.asList(fixedGrid), 6, 6, true).get(0);
+        assertEquals(3, sameWidthResult.width);
+    }
+
+    @Test
     public void collisionReflowPreservesEveryIdentityAndProducesValidGeometry() {
         List<GridLayout.Tile> source = Arrays.asList(
                 tile("a", 0, 0, 2, 1), tile("b", 1, 0, 2, 1), tile("c", 3, 0, 1, 1));

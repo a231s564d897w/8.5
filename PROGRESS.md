@@ -2,15 +2,17 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
-## Latest Update — 2026-12-26 — Stop invalid build loop; restore clean rework branch
+## Latest Update — 2026-12-26 — Direct GitHub integration staged for one final APK build
 
-- **New Vector capture reviewed:** the latest `0.6.0-rework` SystemUI log only confirms module loading; its Quick Settings behavior hooks were not installed. It was a packaging smoke test, not a fix. The earlier legacy capture shows a 5-column renderer/focus width, 4-to-5 live GridStore updates and DataStore acknowledgements, but does not establish working resize commit, available-page behavior or restart persistence. It also records the Multi-SIM resize-enabled hierarchy lookup failure.
-- **Implementation attempt rejected before device testing:** focused SystemUI grid/resize hook classes were drafted locally, but the source transfer to the GitHub branch corrupted Java tokens. The Android release compile failed with syntax errors in both new hook classes; no APK was produced. A local stub compile is not an Android build or Samsung runtime verification.
-- **Branch safety:** `rework` was restored to clean baseline `ee369e485a103724acbefcb42b14b299d3f81657`. `main` was not changed. The failed hook commits are not part of the branch head and must not be treated as a valid implementation.
-- **No user retest requested:** the failed compile generated no test artifact. Do not ask the user to install another packaging-only build.
-- **Current status:** three persistent issues remain OPEN: (1) resize affordance/resize commit, (2) visibility and editability in columns 5–8, (3) available tiles/Add/Remove flow. Existing host tests remain preliminary only.
-- **Next implementation action:** integrate the source changes directly in a reliable repository workspace, verify exact file contents and run the Android release compile before considering a device-test APK. The available-page renderer must be traced independently rather than assumed to share the selected-page renderer.
-- **Status:** DEVICE LOGS REVIEWED / BEHAVIOR ATTEMPT FAILED AT SOURCE TRANSFER / NO APK / CLEAN BRANCH RESTORED / ALL THREE DEVICE FIXES PENDING.
+- **Branching/build control:** created `qs-fixes-staging` from clean `rework` HEAD `c205c4b0669f131c1564e7233bbd3a6c1b912cfe`. All production changes, tests, workflow edits, and this update were committed directly through GitHub. The APK workflow only triggers on pushes to `rework`; staging currently has **zero Actions runs**. `main` and `rework` have not been modified.
+- **Implementation committed on staging:** `PortraitQuickSettingsHooks.java` installs portrait renderer/focus width, Compose measured GridStore size correction, bounds and reorder width, selected-panel normalization, edit-mode preparation, native Add/Remove bounds, narrow drop containment, and DataStore-success layout marker tracking. Samsung remains the owner of tile identities, native editor, Add/Remove transactions, and DataStore.
+- **Resize implementation committed:** `PortraitResizeHooks.java` extends resize constraints and drag validation, searches class/interface implementations and Kotlin `$DefaultImpls` for Multi-SIM's resize-enabled path, and tracks its separately stored dynamic span. Native per-tile maximum spans below the stock four-column ceiling are preserved; only a four-column grid ceiling is expanded.
+- **Geometry correction:** `GridLayout` / `QSPanelItemAdapter` now preserve Multi-SIM's independent span sidecar through selected-panel normalization. Added host and Android unit-test cases plus a Multi-SIM test stand-in. The host/Gradle tests have **not** been run yet; they are included in the single final workflow run.
+- **Available-page boundary:** the common `SpannableGridKt` renderer is widened for portrait calls, and the mapped `QuickPanelViewModelImpl.commitAddTile*` path receives the selected GridStore width. Remove transaction bounds are hooked when a matching method exists. A distinct available-page renderer/state store has **not** been independently mapped; the new runtime log detects when the available page actually traverses the shared renderer. Do not describe this issue as device-fixed before that path is observed.
+- **Release gate prepared:** app version is now `0.7.0-qs-test` / versionCode `21`. The release workflow now requires both behavior-hook classes in the APK and labels the artifact as a behavior-hook candidate with device verification pending.
+- **Current staging HEAD:** `ef417201c79d51c99bda047d1166c4a2d302cfc3`. Source contents were fetched back from GitHub and reviewed; no APK build or phone test has been run.
+- **Issue status:** resize hooks IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 geometry hooks IMPLEMENTED / DEVICE TEST PENDING; available-page Add/Remove PARTIALLY INTEGRATED / SEPARATE PAGE PATH NEEDS RUNTIME CONFIRMATION.
+- **Exact next action:** finish the source/workflow review, then merge staging into `rework` once. That push should start the single intended Android release workflow. Do not push intermediate changes to `rework`.
 
 ## Latest Update — 2026-12-26
 
@@ -26,12 +28,13 @@
 ## Current State
 
 - **Updated:** 2026-12-26
-- **Branch:** `rework`
-- **HEAD:** `b8563a93924ea6e8bec93ab5ee0a05ad7928bc75`
-- **Implementation:** focused foundation + host-tested geometry/adapter; no SystemUI QS hooks are installed yet.
-- **Build pipeline:** release APK workflow implemented and successfully exercised; final artifact run `51847424722` passed.
-- **Latest APK:** `0.6.0-rework` / version code 20; SHA-256 `26618854078946fb9b277876c63a5055fb09755cdda2946c43ed484bc464b354`.
-- **Status:** SOURCE AUDIT COMPLETE / HOST CHECKS PASS / RELEASE BUILD PASS / APK SIGNED AND INSPECTED / DEVICE TEST PENDING / QS BEHAVIOR FIXES PENDING
+- **Reference branch:** `main` preserved; no changes made.
+- **Integration branch:** `qs-fixes-staging`, HEAD `ef417201c79d51c99bda047d1166c4a2d302cfc3`.
+- **Target branch:** `rework`, still at clean baseline `c205c4b0669f131c1564e7233bbd3a6c1b912cfe`.
+- **Implementation:** portrait grid/editor and resize hooks are committed on staging; native available-page path has shared-renderer and Add/Remove bounds integration but still requires runtime confirmation.
+- **Build pipeline:** final workflow updated to require behavior hook classes. No build has run on staging; only one build is intended after merge.
+- **Next artifact:** `0.7.0-qs-test` / version code 21, subject to successful final CI and actual phone-side validation.
+- **Status:** GITHUB SOURCE IMPLEMENTATION STAGED / SOURCE REVIEW IN PROGRESS / NO BUILD YET / DEVICE TEST PENDING
 
 ## Goal
 
@@ -115,6 +118,14 @@ After each meaningful task, **replace the Latest Update block at the top of this
 Before relying on this file, compare its latest edit commit with the current branch HEAD. If newer commits exist, inspect them and update this checkpoint before continuing. Never mark proposed, simulated, built, or statically checked work as device-tested.
 
 ## Change Log
+
+### 2026-12-26 — Direct GitHub behavior-hook integration staged
+- Created `qs-fixes-staging` from the clean rework branch; directly committed portrait grid/editor, resize, Multi-SIM sidecar, regression test, and release workflow changes on GitHub.
+- Added tests for Multi-SIM dynamic span preservation in the production geometry/adapter paths.
+- Updated release version to `0.7.0-qs-test` (21) and workflow checks for both behavior-hook classes.
+- Verified staging branch has no Actions runs. No compile, APK build, or device test has been run yet.
+- Remaining limitation: available-page-specific renderer/state path is not independently mapped; the shared SpannableGrid path will log if the page uses it, while Add/Remove bounds integration is in place.
+
 
 #### Change Log
 

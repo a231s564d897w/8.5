@@ -5,10 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/**
- * Minimal module entry point. Only the main SystemUI process is eligible for QS hooks.
- * Feature hooks are added in separately tested implementation phases.
- */
+/** SystemUI entry point for the focused portrait Quick Settings implementation. */
 public final class MainHook implements IXposedHookLoadPackage {
     private static final AtomicBoolean LOADED = new AtomicBoolean(false);
 
@@ -21,12 +18,24 @@ public final class MainHook implements IXposedHookLoadPackage {
         if (!LOADED.compareAndSet(false, true)) return;
 
         if (SafeMode.isCrashLoop(lpparam.appInfo)) {
-            Util.log("safe mode active; skipping QS hook installation");
+            Util.log("safe mode active; skipping portrait Quick Settings hooks");
             return;
         }
 
-        Util.log("main SystemUI process accepted; configured portrait width="
-                + Prefs.portraitColumns()
-                + "; focused QS hook implementation is being rebuilt");
+        Util.log("portrait Quick Settings hooks starting; selected width=" + Prefs.portraitColumns());
+
+        try {
+            PortraitQuickSettingsHooks.install(lpparam.classLoader);
+        } catch (Throwable t) {
+            Util.log("portrait grid/editor hook installation failed safely: " + t);
+        }
+
+        try {
+            PortraitResizeHooks.install(lpparam.classLoader);
+        } catch (Throwable t) {
+            Util.log("portrait resize hook installation failed safely: " + t);
+        }
+
+        Util.log("portrait Quick Settings hook installation sequence finished; device behavior requires verification");
     }
 }

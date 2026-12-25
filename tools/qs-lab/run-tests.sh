@@ -15,6 +15,7 @@ javac -d "$TMP" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/QSPanelItemAdapter.java" \
     "$REPO_ROOT/app/src/test/java/io/github/hyeokyoo/tabqp/FakeQSPanelItem.java" \
     "$REPO_ROOT/app/src/test/java/com/android/systemui/samsung/quicksetting/domain/model/items/QuickTileBox.java" \
+    "$REPO_ROOT/app/src/test/java/com/android/systemui/samsung/quicksetting/domain/model/items/MultiSimPreferredBar.java" \
     "$ROOT/java/MethodResolver.java" \
     "$ROOT/java/MethodResolverHostTest.java" \
     "$ROOT/java/GridColumnsHostTest.java" \

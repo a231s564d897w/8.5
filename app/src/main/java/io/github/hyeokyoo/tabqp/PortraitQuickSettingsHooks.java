@@ -1,0 +1,975 @@
+package io.github.hyeokyoo.tabqp;
+
+import android.app.AndroidAppHelper;
+import android.content.Context;
+import android.content.res.Configuration;
+import android.os.SystemClock;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+
+/**
+ * Portrait-only integration with Samsung's native Quick Settings stores and editor.
+ * The module widens the verified grid contracts; Samsung continues to own tile identity,
+ * reorder/add/remove transactions, edit state, and DataStore persistence.
+ */
+final class PortraitQuickSettingsHooks {
+    private static final String PANEL_STORE = Stock.QS + "ui.panel.PanelItemStoreImpl";
+    private static final String GRID_STORE = Stock.QS + "ui.panel.GridStoreImpl";
+    private static final String SCENE_VM = Stock.QS + "ui.panel.QuickSettingSceneViewModel";
+    private static final String EDIT_VM = Stock.QS + "ui.panel.EditModeViewModelImpl";
+    private static final String QUICK_PANEL_VM = Stock.QS + "ui.panel.QuickPanelViewModelImpl";
+    private static final String REORDER_VM = Stock.QS + "ui.panel.ReorderViewModelImpl";
+    private static final String SAVE_COORDINATOR = Stock.QS + "ui.panel.SaveEventCoordinatorImpl";
+    private static final String DATA_STORE_EMITTER =
+            Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
+    private static final String GRID_TILE_DATA = Stock.QS + "domain.model.GridTileData";
+    private static final String SPANNABLE_GRID = Stock.QS + "ui.base.spannablegrid.SpannableGridKt";
+    private static final String GRID_FOCUS =
+            Stock.QS + "ui.base.spannablegrid.GridCellFocusState";
+    private static final String GRID_GEOMETRY = "com.android.systemui.samsung.common.GeometryKt";
+    private static final String MARKER_FILE = "tabqp_portrait_layout_columns_v3";
+    private static final String SAVE_EXTRA = "tabqp_pending_portrait_save";
+    private static final long SAVE_TTL_MS = 120_000L;
+    private static final int MAX_PENDING_SAVES = 16;
+
+    private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
+    private static final Object SAVE_LOCK = new Object();
+    private static final ArrayList<PendingSave> PENDING_SAVES = new ArrayList<>();
+
+    private static volatile Object selectedPanelStore;
+    private static volatile Object liveGridStore;
+    private static volatile QSPanelItemAdapter panelAdapter;
+    private static volatile int runtimeColumns = GridColumns.DEFAULT;
+    private static volatile boolean markerLoaded;
+    private static volatile boolean portraitEditing;
+    private static volatile Method intSizeBox;
+    private static volatile Method throwOnFailure;
+    private static volatile Object coroutineSuspended;
+    private static long saveSequence;
+
+    private static volatile boolean rendererLogged;
+    private static volatile boolean availableRendererLogged;
+    private static volatile boolean focusLogged;
+    private static volatile boolean reorderLogged;
+    private static volatile boolean addLogged;
+
+    static void install(ClassLoader loader) {
+        if (!INSTALLED.compareAndSet(false, true)) return;
+
+        installStep("portrait grid renderer", () -> hookRenderer(loader));
+        installStep("portrait edit focus", () -> hookFocus(loader));
+        installStep("scene store capture", () -> hookSceneStoreCapture(loader));
+        installStep("Compose grid-size publisher", () -> hookGridSizePublisher(loader));
+        installStep("GridStore bounds", () -> hookGridStoreBounds(loader));
+        installStep("native reorder width", () -> hookReorder(loader));
+        installStep("selected panel geometry", () -> hookPanelStore(loader));
+        installStep("native edit lifecycle", () -> hookEditMode(loader));
+        installStep("available-page Add/Remove bounds", () -> hookAddRemoveTransactions(loader));
+        installStep("native drop containment", () -> hookDropContainment(loader));
+        installStep("Samsung DataStore acknowledgement", () -> hookDurableSave(loader));
+
+        Util.log("portrait Quick Settings integration installed; Samsung native editor and persistence remain authoritative");
+    }
+
+    private interface InstallStep {
+        void run() throws Throwable;
+    }
+
+    private static void installStep(String label, InstallStep step) {
+        try {
+            step.run();
+        } catch (Throwable t) {
+            Util.log(label + " hook unavailable: " + t);
+        }
+    }
+
+    private static void hookRenderer(ClassLoader loader) throws Exception {
+        Class<?> renderer = XposedHelpers.findClass(SPANNABLE_GRID, loader);
+        int count = 0;
+        for (Method method : renderer.getDeclaredMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (!method.getName().startsWith("SpannableGrid-")
+                    || parameters.length < 7
+                    || parameters[5] != int.class
+                    || parameters[6] != int.class) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+
+                    int columns = Prefs.portraitColumns();
+                    if (!availableRendererLogged && isAvailablePageCall()) {
+                        availableRendererLogged = true;
+                        Util.log("available-tile page uses the mapped SpannableGrid renderer path");
+                    }
+                    if (columns < GridColumns.MIN || columns > GridColumns.MAX
+                            || !(param.args[5] instanceof Integer)
+                            || ((Integer) param.args[5]) == columns) {
+                        return;
+                    }
+
+                    param.args[5] = columns;
+                    if (!rendererLogged) {
+                        rendererLogged = true;
+                        Util.log("SpannableGrid renderer now receives selected portrait width " + columns);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) throw new NoSuchMethodException("SpannableGrid composable (column argument 5)");
+        Util.log("portrait SpannableGrid hooks installed: " + count);
+    }
+
+    private static boolean isAvailablePageCall() {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            String value = (frame.getClassName() + "." + frame.getMethodName()).toLowerCase();
+            if (value.contains("available") || value.contains("addtile")
+                    || value.contains("tilepicker") || value.contains("availabletile")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void hookFocus(ClassLoader loader) throws Exception {
+        Class<?> focus = XposedHelpers.findClass(GRID_FOCUS, loader);
+        XposedHelpers.findAndHookConstructor(focus, int.class, int.class, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!isPortrait()) return;
+
+                int columns = Prefs.portraitColumns();
+                if (columns >= GridColumns.MIN && columns <= GridColumns.MAX
+                        && param.args[0] instanceof Integer
+                        && (Integer) param.args[0] != columns) {
+                    param.args[0] = columns;
+                    if (!focusLogged) {
+                        focusLogged = true;
+                        Util.log("GridCellFocusState now uses " + columns + " portrait columns");
+                    }
+                }
+            }
+        });
+        Util.log("portrait GridCellFocusState constructor hook installed");
+    }
+
+    private static void hookSceneStoreCapture(ClassLoader loader) throws Exception {
+        Class<?> scene = XposedHelpers.findClass(SCENE_VM, loader);
+        int count = 0;
+        for (Constructor<?> constructor : scene.getDeclaredConstructors()) {
+            XposedBridge.hookMethod(constructor, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    captureSceneStores(param.thisObject, loader);
+                }
+            });
+            count++;
+        }
+        if (count == 0) throw new NoSuchMethodException("QuickSettingSceneViewModel constructors");
+        Util.log("portrait scene store capture hooks installed: " + count);
+    }
+
+    private static void captureSceneStores(Object scene, ClassLoader loader) {
+        try {
+            Object grid = XposedHelpers.getObjectField(scene, "$$delegate_1");
+            Object panel = XposedHelpers.getObjectField(scene, "$$delegate_2");
+            if (grid == null || panel == null
+                    || !GRID_STORE.equals(grid.getClass().getName())
+                    || !PANEL_STORE.equals(panel.getClass().getName())) {
+                return;
+            }
+            liveGridStore = grid;
+            selectedPanelStore = panel;
+            ensureAdapter(loader);
+        } catch (Throwable t) {
+            Util.log("scene store capture skipped: " + t);
+        }
+    }
+
+    private static void hookGridSizePublisher(ClassLoader loader) throws Exception {
+        Class<?> intSize = XposedHelpers.findClass("androidx.compose.ui.unit.IntSize", loader);
+        intSizeBox = intSize.getDeclaredMethod("box-impl", long.class);
+        intSizeBox.setAccessible(true);
+
+        Class<?> publisher = XposedHelpers.findClass(
+                Stock.QS + "ui.panel.QuickSettingTileGridKt$$ExternalSyntheticLambda4", loader);
+        int count = 0;
+        for (Method method : publisher.getDeclaredMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (!"invoke".equals(method.getName())
+                    || parameters.length != 1
+                    || parameters[0] != Object.class
+                    || method.getReturnType() != Object.class) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait() || param.args[0] == null
+                            || !intSize.isInstance(param.args[0])) {
+                        return;
+                    }
+                    try {
+                        long packed = XposedHelpers.getLongField(param.args[0], "packedValue");
+                        int rows = (int) packed;
+                        int columns = Prefs.portraitColumns();
+                        if (rows > 0 && rows <= 64
+                                && columns >= GridColumns.MIN && columns <= GridColumns.MAX
+                                && (int) (packed >> 32) != columns) {
+                            param.args[0] = intSizeBox.invoke(null, pack(columns, rows));
+                        }
+                    } catch (Throwable t) {
+                        Util.log("measured grid-size publication correction skipped: " + t);
+                    }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    try {
+                        Object scene = XposedHelpers.getObjectField(param.thisObject, "f$0");
+                        captureSceneStores(scene, loader);
+                        Object grid = liveGridStore;
+                        Object value = param.args[0];
+                        if (grid != null && value != null && intSize.isInstance(value)) {
+                            int rows = (int) XposedHelpers.getLongField(value, "packedValue");
+                            setGridStoreSize(grid, Prefs.portraitColumns(), rows);
+                        }
+                    } catch (Throwable t) {
+                        Util.log("measured grid-size publisher store sync skipped: " + t);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) throw new NoSuchMethodException("QuickSettingTileGrid lambda invoke(Object)");
+        Util.log("portrait measured GridStore publisher hooks installed: " + count);
+    }
+
+    private static void hookGridStoreBounds(ClassLoader loader) throws Exception {
+        Class<?> gridStore = XposedHelpers.findClass(GRID_STORE, loader);
+        Class<?> intRect = XposedHelpers.findClass("androidx.compose.ui.unit.IntRect", loader);
+        int count = 0;
+
+        for (Method method : gridStore.getDeclaredMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (!"checkInBound".equals(method.getName())
+                    || parameters.length < 1
+                    || parameters[0] != intRect) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    liveGridStore = param.thisObject;
+                    try {
+                        syncGridStoreWidth(param.thisObject, Prefs.portraitColumns());
+                    } catch (Throwable t) {
+                        Util.log("GridStore.checkInBound width sync skipped: " + t);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) throw new NoSuchMethodException("GridStoreImpl.checkInBound(IntRect,...)");
+        Util.log("portrait GridStore final bounds hooks installed: " + count);
+    }
+
+    private static void hookReorder(ClassLoader loader) throws Exception {
+        Class<?> reorder = XposedHelpers.findClass(REORDER_VM, loader);
+        Class<?> reason = XposedHelpers.findClass(Stock.QS + "ui.panel.ReorderReason", loader);
+        Class<?> rectTile = XposedHelpers.findClass(Stock.QS + "ui.base.reorder.RectTile", loader);
+        Class<?> intRect = XposedHelpers.findClass("androidx.compose.ui.unit.IntRect", loader);
+
+        int count = 0;
+        for (Method method : reorder.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"reorderTiles".equals(method.getName())
+                    || !Modifier.isStatic(method.getModifiers())
+                    || p.length != 7
+                    || p[0] != reason || p[1] != int.class || p[2] != int.class
+                    || p[3] != List.class || p[4] != rectTile
+                    || p[5] != intRect || p[6] != intRect
+                    || !java.util.Map.class.isAssignableFrom(method.getReturnType())) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    int columns = Prefs.portraitColumns();
+                    int rows = (Integer) param.args[2];
+                    if (columns < GridColumns.MIN || columns > GridColumns.MAX
+                            || rows < 1 || rows > 64) {
+                        return;
+                    }
+
+                    param.args[1] = columns;
+                    Object store = liveGridStore;
+                    if (store != null) {
+                        try {
+                            setGridStoreSize(store, columns, rows);
+                        } catch (Throwable t) {
+                            Util.log("native reorder GridStore sync skipped: " + t);
+                        }
+                    }
+
+                    if (!reorderLogged) {
+                        reorderLogged = true;
+                        Util.log("native reorder now receives " + columns
+                                + " columns and preserves Samsung's measured row count " + rows);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) throw new NoSuchMethodException("ReorderViewModelImpl.reorderTiles mapped signature");
+        Util.log("portrait native reorder hooks installed: " + count);
+    }
+
+    private static void hookPanelStore(ClassLoader loader) throws Exception {
+        Class<?> store = XposedHelpers.findClass(PANEL_STORE, loader);
+        ensureAdapter(loader);
+
+        XposedHelpers.findAndHookMethod(store, "updateQsPanelItems", List.class, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!isPortrait() || portraitEditing || param.thisObject != selectedPanelStore
+                        || !(param.args[0] instanceof List)) {
+                    return;
+                }
+
+                try {
+                    loadMarkerIfNeeded();
+                    int selected = Prefs.portraitColumns();
+                    if (runtimeColumns == selected) return;
+
+                    List<?> normalized = panelAdapter.normalize(
+                            (List<?>) param.args[0], runtimeColumns, selected, true,
+                            PortraitResizeHooks.readMultiSimSpanWidth(selected));
+                    if (normalized != param.args[0]) {
+                        param.args[0] = normalized;
+                        param.setObjectExtra("tabqp_normalized_columns", selected);
+                    }
+                } catch (Throwable t) {
+                    Util.log("selected panel geometry normalization skipped: " + t);
+                }
+            }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getThrowable() != null) return;
+                Object columns = param.getObjectExtra("tabqp_normalized_columns");
+                if (!(columns instanceof Integer)) return;
+
+                try {
+                    List<?> actual = readCurrentPanelItems(param.thisObject);
+                    if (sameGeometry(actual, (List<?>) param.args[0])) {
+                        runtimeColumns = (Integer) columns;
+                        Util.log("selected Samsung panel state now carries normalized "
+                                + runtimeColumns + "-column geometry; durable marker awaits DataStore");
+                    }
+                } catch (Throwable t) {
+                    Util.log("selected panel geometry verification skipped: " + t);
+                }
+            }
+        });
+
+        Util.log("selected PanelItemStore geometry adapter hook installed");
+    }
+
+    private static void hookEditMode(ClassLoader loader) throws Exception {
+        Class<?> editVm = XposedHelpers.findClass(EDIT_VM, loader);
+        XposedHelpers.findAndHookMethod(editVm, "setEditMode", boolean.class, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!isPortrait()) return;
+
+                if (Boolean.TRUE.equals(param.args[0])) {
+                    try {
+                        Object store = XposedHelpers.getObjectField(param.thisObject, "panelItemStore");
+                        if (store == null || !PANEL_STORE.equals(store.getClass().getName())) {
+                            throw new IllegalStateException("EditModeViewModel panelItemStore has unexpected type");
+                        }
+                        selectedPanelStore = store;
+                        portraitEditing = true;
+                        ensureAdapter(loader);
+                        normalizeBeforeEdit(store);
+                    } catch (Throwable t) {
+                        portraitEditing = false;
+                        Util.log("pre-edit selected panel normalization skipped: " + t);
+                    }
+                } else {
+                    portraitEditing = false;
+                }
+            }
+        });
+        Util.log("portrait native edit-mode lifecycle hook installed");
+    }
+
+    private static void normalizeBeforeEdit(Object store) throws Throwable {
+        loadMarkerIfNeeded();
+        int selected = Prefs.portraitColumns();
+        List<?> current = readCurrentPanelItems(store);
+        List<?> adjusted = panelAdapter.normalize(current, runtimeColumns, selected, true,
+                PortraitResizeHooks.readMultiSimSpanWidth(selected));
+
+        if (adjusted != current) {
+            XposedHelpers.callMethod(store, "updateQsPanelItems", adjusted);
+            List<?> applied = readCurrentPanelItems(store);
+            if (!sameGeometry(applied, adjusted)) {
+                throw new IllegalStateException("Samsung selected-item StateFlow rejected normalized geometry");
+            }
+        }
+
+        runtimeColumns = selected;
+        Util.log("native edit snapshot prepared with " + selected
+                + " columns; Samsung remains editor owner");
+    }
+
+    private static void hookAddRemoveTransactions(ClassLoader loader) throws Exception {
+        Class<?> vm = XposedHelpers.findClass(QUICK_PANEL_VM, loader);
+        int addCount = 0;
+        int removeCount = 0;
+
+        for (Method method : vm.getDeclaredMethods()) {
+            boolean add = method.getName().startsWith("commitAddTile");
+            boolean remove = method.getName().startsWith("commitRemoveTile");
+            if (!add && !remove) continue;
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    try {
+                        Object grid = XposedHelpers.getObjectField(param.thisObject, "gridStore");
+                        Object panel = XposedHelpers.getObjectField(param.thisObject, "panelItemStore");
+
+                        if (grid != null && panel != null
+                                && PANEL_STORE.equals(panel.getClass().getName())) {
+                            liveGridStore = grid;
+                            selectedPanelStore = panel;
+                            ensureAdapter(loader);
+                            syncGridStoreWidth(grid, Prefs.portraitColumns());
+
+                            if (add && !addLogged) {
+                                addLogged = true;
+                                Util.log("native commitAddTile now receives selected portrait grid bounds");
+                            }
+                        }
+                    } catch (Throwable t) {
+                        Util.log((add ? "native Add" : "native Remove")
+                                + " transaction bounds sync skipped: " + t);
+                    }
+                }
+            });
+
+            if (add) addCount++;
+            if (remove) removeCount++;
+        }
+
+        if (addCount == 0) {
+            Util.log("QuickPanelViewModelImpl.commitAddTile* was not found");
+        } else {
+            Util.log("native Add transaction hooks installed: " + addCount);
+        }
+        if (removeCount == 0) {
+            Util.log("QuickPanelViewModelImpl.commitRemoveTile* was not found; native Remove remains untouched");
+        } else {
+            Util.log("native Remove transaction bounds hooks installed: " + removeCount);
+        }
+    }
+
+    private static void hookDropContainment(ClassLoader loader) throws Exception {
+        Class<?> geometry = XposedHelpers.findClass(GRID_GEOMETRY, loader);
+        Class<?> rect = XposedHelpers.findClass("androidx.compose.ui.unit.IntRect", loader);
+        Constructor<?> constructor = rect.getDeclaredConstructor(
+                int.class, int.class, int.class, int.class);
+        constructor.setAccessible(true);
+
+        int count = 0;
+        for (Method method : geometry.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"isContainedIn".equals(method.getName())
+                    || method.getReturnType() != boolean.class
+                    || p.length != 2 || p[0] != rect || p[1] != rect) {
+                continue;
+            }
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait() || !isNativeGridEditTransaction()) return;
+                    int columns = Prefs.portraitColumns();
+                    if (columns <= GridColumns.MIN) return;
+
+                    try {
+                        Object tile = param.args[0];
+                        Object bounds = param.args[1];
+                        int left = XposedHelpers.getIntField(bounds, "left");
+                        int top = XposedHelpers.getIntField(bounds, "top");
+                        int right = XposedHelpers.getIntField(bounds, "right");
+                        int bottom = XposedHelpers.getIntField(bounds, "bottom");
+                        int tileLeft = XposedHelpers.getIntField(tile, "left");
+                        int tileTop = XposedHelpers.getIntField(tile, "top");
+                        int tileRight = XposedHelpers.getIntField(tile, "right");
+                        int tileBottom = XposedHelpers.getIntField(tile, "bottom");
+
+                        if (left == 0 && top == 0 && right == GridColumns.MIN && bottom > 0
+                                && tileLeft >= 0 && tileTop >= 0
+                                && tileRight > GridColumns.MIN && tileRight <= columns
+                                && tileBottom <= bottom) {
+                            param.args[1] = constructor.newInstance(0, 0, columns, bottom);
+                        }
+                    } catch (Throwable t) {
+                        Util.log("narrow native Add/Drop/Resize containment adjustment skipped: " + t);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) throw new NoSuchMethodException("GeometryKt.isContainedIn(IntRect,IntRect)");
+        Util.log("native edit containment hooks installed: " + count);
+    }
+
+    private static boolean isNativeGridEditTransaction() {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            String name = frame.getClassName();
+            String method = frame.getMethodName();
+
+            if (QUICK_PANEL_VM.equals(name)
+                    && (method.startsWith("commitAddTile") || method.startsWith("commitRemoveTile"))) {
+                return true;
+            }
+            if (SCENE_VM.equals(name)
+                    && (method.startsWith("commitDrop") || "commitResizeTiles".equals(method))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void syncGridStoreWidth(Object store, int columns) throws Throwable {
+        if (store == null || columns < GridColumns.MIN || columns > GridColumns.MAX) return;
+
+        Object state = XposedHelpers.getObjectField(store, "_currentGridSize");
+        Object size = XposedHelpers.callMethod(state, "getValue");
+        long packed = XposedHelpers.getLongField(size, "packedValue");
+        int rows = (int) packed;
+        if (rows < 1 || rows > 64) return;
+
+        setGridStoreSize(store, columns, rows);
+    }
+
+    private static void setGridStoreSize(Object store, int columns, int rows) throws Throwable {
+        if (store == null || columns < GridColumns.MIN || columns > GridColumns.MAX
+                || rows < 1 || rows > 64) {
+            return;
+        }
+
+        Object state = XposedHelpers.getObjectField(store, "_currentGridSize");
+        Object oldSize = XposedHelpers.callMethod(state, "getValue");
+        long oldPacked = XposedHelpers.getLongField(oldSize, "packedValue");
+        long expected = pack(columns, rows);
+        if (oldPacked == expected) return;
+
+        Object replacement = intSizeBox.invoke(null, expected);
+        XposedHelpers.callMethod(state, "setValue", replacement);
+        Object actual = XposedHelpers.callMethod(state, "getValue");
+        if (actual == null || XposedHelpers.getLongField(actual, "packedValue") != expected) {
+            throw new IllegalStateException("GridStore current size rejected " + columns + "x" + rows);
+        }
+    }
+
+    private static void hookDurableSave(ClassLoader loader) throws Exception {
+        Class<?> screenType = XposedHelpers.findClass(Stock.QS + "ui.panel.ScreenType", loader);
+        Class<?> continuationImpl = XposedHelpers.findClass(
+                "kotlin.coroutines.jvm.internal.ContinuationImpl", loader);
+        Class<?> save = XposedHelpers.findClass(SAVE_COORDINATOR, loader);
+
+        XposedHelpers.findAndHookMethod(save, "saveTiles", screenType, List.class,
+                continuationImpl, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        queueSave(param.args[0], param.args[1]);
+                    }
+                });
+
+        Class<?> continuation = XposedHelpers.findClass("kotlin.coroutines.Continuation", loader);
+        Class<?> resultKt = XposedHelpers.findClass("kotlin.ResultKt", loader);
+        throwOnFailure = resultKt.getDeclaredMethod("throwOnFailure", Object.class);
+        throwOnFailure.setAccessible(true);
+
+        Class<?> singleton = XposedHelpers.findClass(
+                "kotlin.coroutines.intrinsics.CoroutineSingletons", loader);
+        Field suspended = singleton.getDeclaredField("COROUTINE_SUSPENDED");
+        suspended.setAccessible(true);
+        coroutineSuspended = suspended.get(null);
+        if (coroutineSuspended == null) {
+            throw new IllegalStateException("Kotlin COROUTINE_SUSPENDED sentinel unavailable");
+        }
+
+        Class<?> emitter = XposedHelpers.findClass(DATA_STORE_EMITTER, loader);
+        int count = 0;
+        for (Method method : emitter.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"emit".equals(method.getName()) || p.length != 2
+                    || p[0] != Object.class || !continuation.isAssignableFrom(p[1])
+                    || method.getReturnType() != Object.class) {
+                continue;
+            }
+
+            method.setAccessible(true);
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    try {
+                        Object pair = param.args[0];
+                        Object screen = XposedHelpers.callMethod(pair, "component1");
+                        if (!"PORTRAIT".equals(String.valueOf(screen))) return;
+
+                        Object persisted = XposedHelpers.callMethod(pair, "component2");
+                        PendingSave pending = matchSave(persisted);
+                        if (pending == null || param.args[1] == null) return;
+
+                        Object delegate = param.args[1];
+                        AtomicBoolean resumed = new AtomicBoolean(false);
+                        InvocationHandler handler = (proxy, invoked, args) -> {
+                            if ("equals".equals(invoked.getName())) return proxy == args[0];
+                            if ("hashCode".equals(invoked.getName())) return System.identityHashCode(proxy);
+                            if ("toString".equals(invoked.getName())) {
+                                return "QSGridDataStoreContinuation(" + delegate + ")";
+                            }
+
+                            Object result;
+                            try {
+                                result = invoked.invoke(delegate, args);
+                            } catch (InvocationTargetException e) {
+                                throw e.getCause();
+                            }
+
+                            if ("resumeWith".equals(invoked.getName())
+                                    && args != null && args.length > 0
+                                    && isSuccessfulResult(args[0])
+                                    && resumed.compareAndSet(false, true)) {
+                                finishSave(pending);
+                            }
+                            return result;
+                        };
+
+                        Object proxy = Proxy.newProxyInstance(
+                                continuation.getClassLoader(),
+                                new Class<?>[]{continuation},
+                                handler);
+                        param.args[1] = proxy;
+                        param.setObjectExtra(SAVE_EXTRA, pending);
+                    } catch (Throwable t) {
+                        Util.log("DataStore completion acknowledgement hook skipped: " + t);
+                    }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.getThrowable() != null) return;
+                    Object value = param.getObjectExtra(SAVE_EXTRA);
+                    if (!(value instanceof PendingSave)) return;
+
+                    // A non-suspending emit has completed when it returns. Suspended emits
+                    // complete only through the wrapped Continuation.resumeWith callback.
+                    if (param.getResult() != coroutineSuspended) {
+                        finishSave((PendingSave) value);
+                    }
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) {
+            throw new NoSuchMethodException("PreferenceDataSourceImpl DataStore emit(Object,Continuation)");
+        }
+        Util.log("portrait save marker waits for matching DataStore completion");
+    }
+
+    private static void queueSave(Object screen, Object items) {
+        if (!isPortrait() || !"PORTRAIT".equals(String.valueOf(screen)) || !(items instanceof List)) {
+            return;
+        }
+
+        int columns = Prefs.portraitColumns();
+        loadMarkerIfNeeded();
+        if (runtimeColumns != columns) {
+            Util.log("portrait save marker not queued: runtime geometry does not match selected width");
+            return;
+        }
+
+        String signature = geometrySignature((List<?>) items, false);
+        if (signature == null) {
+            Util.log("portrait save marker not queued: selected panel geometry could not be read");
+            return;
+        }
+
+        synchronized (SAVE_LOCK) {
+            long now = SystemClock.elapsedRealtime();
+            Iterator<PendingSave> iterator = PENDING_SAVES.iterator();
+            while (iterator.hasNext()) {
+                if (now - iterator.next().createdAt > SAVE_TTL_MS) iterator.remove();
+            }
+
+            PENDING_SAVES.add(new PendingSave(++saveSequence, signature, columns, now));
+            while (PENDING_SAVES.size() > MAX_PENDING_SAVES) PENDING_SAVES.remove(0);
+        }
+    }
+
+    private static PendingSave matchSave(Object persistedItems) {
+        if (!(persistedItems instanceof List)) return null;
+
+        synchronized (SAVE_LOCK) {
+            long now = SystemClock.elapsedRealtime();
+            Iterator<PendingSave> iterator = PENDING_SAVES.iterator();
+            while (iterator.hasNext()) {
+                if (now - iterator.next().createdAt > SAVE_TTL_MS) iterator.remove();
+            }
+
+            String persistedSignature = geometrySignature((List<?>) persistedItems, true);
+            if (persistedSignature == null) return null;
+
+            for (int i = PENDING_SAVES.size() - 1; i >= 0; i--) {
+                PendingSave pending = PENDING_SAVES.get(i);
+                if (!pending.completed && pending.columns == Prefs.portraitColumns()
+                        && pending.signature.equals(persistedSignature)) {
+                    return pending;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String geometrySignature(List<?> items, boolean persisted) {
+        if (items == null) return null;
+
+        StringBuilder out = new StringBuilder(items.size() * 24);
+        try {
+            for (Object item : items) {
+                if (item == null) return null;
+
+                int x;
+                int y;
+                if (persisted) {
+                    if (!GRID_TILE_DATA.equals(item.getClass().getName())) return null;
+                    x = XposedHelpers.getIntField(item, "spanX");
+                    y = XposedHelpers.getIntField(item, "spanY");
+                } else {
+                    long offset = XposedHelpers.getLongField(item, "spanOffset");
+                    x = (int) (offset >> 32);
+                    y = (int) offset;
+                }
+
+                int width = XposedHelpers.getIntField(item, "spanWidth");
+                int height = XposedHelpers.getIntField(item, "spanHeight");
+                out.append(x).append(',').append(y).append(',')
+                        .append(width).append(',').append(height).append(';');
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static boolean isSuccessfulResult(Object result) {
+        Method method = throwOnFailure;
+        if (method == null) return false;
+        try {
+            method.invoke(null, result);
+            return true;
+        } catch (InvocationTargetException e) {
+            return false;
+        } catch (Throwable t) {
+            Util.log("DataStore continuation result check failed: " + t);
+            return false;
+        }
+    }
+
+    private static void finishSave(PendingSave pending) {
+        synchronized (SAVE_LOCK) {
+            if (pending == null || pending.completed || !PENDING_SAVES.contains(pending)) return;
+            if (!writeMarker(pending.columns)) return;
+
+            pending.completed = true;
+            runtimeColumns = pending.columns;
+            Iterator<PendingSave> iterator = PENDING_SAVES.iterator();
+            while (iterator.hasNext()) {
+                if (iterator.next().sequence <= pending.sequence) iterator.remove();
+            }
+            Util.log("portrait source-width marker advanced to " + pending.columns
+                    + " only after Samsung DataStore success");
+        }
+    }
+
+    private static void ensureAdapter(ClassLoader loader) throws Exception {
+        if (panelAdapter != null) return;
+        synchronized (PortraitQuickSettingsHooks.class) {
+            if (panelAdapter == null) {
+                Class<?> item = XposedHelpers.findClass(
+                        Stock.QS + "domain.model.QSPanelItem", loader);
+                panelAdapter = new QSPanelItemAdapter(item);
+                loadMarkerIfNeeded();
+            }
+        }
+    }
+
+    private static void loadMarkerIfNeeded() {
+        if (markerLoaded) return;
+        synchronized (PortraitQuickSettingsHooks.class) {
+            if (markerLoaded) return;
+            if (AndroidAppHelper.currentApplication() == null) return;
+            runtimeColumns = readMarker();
+            markerLoaded = true;
+        }
+    }
+
+    private static int readMarker() {
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            if (app == null) return GridColumns.DEFAULT;
+
+            File file = new File(app.getFilesDir(), MARKER_FILE);
+            if (!file.isFile() || file.length() > 16) return GridColumns.DEFAULT;
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line = reader.readLine();
+                return GridColumns.clamp(Integer.parseInt(line == null ? "4" : line.trim()));
+            }
+        } catch (Throwable ignored) {
+            return GridColumns.DEFAULT;
+        }
+    }
+
+    private static boolean writeMarker(int columns) {
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            if (app == null) return false;
+
+            File file = new File(app.getFilesDir(), MARKER_FILE);
+            File temp = new File(app.getFilesDir(), MARKER_FILE + ".tmp");
+            try (FileOutputStream stream = new FileOutputStream(temp, false)) {
+                stream.write(String.valueOf(GridColumns.clamp(columns)).getBytes(StandardCharsets.UTF_8));
+                stream.getFD().sync();
+            }
+            if (!temp.renameTo(file)) {
+                temp.delete();
+                return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            Util.log("portrait source-width marker write failed: " + t);
+            return false;
+        }
+    }
+
+    static List<?> readCurrentPanelItems(Object panelStore) throws Throwable {
+        if (panelStore == null) throw new IllegalArgumentException("PanelItemStoreImpl is null");
+
+        Object outerState = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+        Object listState = XposedHelpers.callMethod(outerState, "getValue");
+        Object value = XposedHelpers.callMethod(listState, "getValue");
+        if (!(value instanceof List)) {
+            throw new IllegalStateException("selected panel StateFlow value is not a List");
+        }
+        return (List<?>) value;
+    }
+
+    private static boolean sameGeometry(List<?> actual, List<?> expected) {
+        if (actual == null || expected == null || actual.size() != expected.size()) return false;
+        try {
+            for (int i = 0; i < actual.size(); i++) {
+                Object a = actual.get(i);
+                Object e = expected.get(i);
+                if (a == null || e == null) {
+                    if (a != e) return false;
+                    continue;
+                }
+                if (XposedHelpers.getIntField(a, "spanWidth")
+                        != XposedHelpers.getIntField(e, "spanWidth")
+                        || XposedHelpers.getIntField(a, "spanHeight")
+                        != XposedHelpers.getIntField(e, "spanHeight")
+                        || XposedHelpers.getLongField(a, "spanOffset")
+                        != XposedHelpers.getLongField(e, "spanOffset")
+                        || XposedHelpers.getObjectField(a, "gridTileItem")
+                        != XposedHelpers.getObjectField(e, "gridTileItem")) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static boolean isPortrait() {
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            return app != null && app.getResources().getConfiguration().orientation
+                    == Configuration.ORIENTATION_PORTRAIT;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static long pack(int width, int height) {
+        return ((long) width << 32) | (height & 0xffffffffL);
+    }
+
+    private static final class PendingSave {
+        final long sequence;
+        final String signature;
+        final int columns;
+        final long createdAt;
+        boolean completed;
+
+        PendingSave(long sequence, String signature, int columns, long createdAt) {
+            this.sequence = sequence;
+            this.signature = signature;
+            this.columns = columns;
+            this.createdAt = createdAt;
+        }
+    }
+
+    private PortraitQuickSettingsHooks() {}
+}

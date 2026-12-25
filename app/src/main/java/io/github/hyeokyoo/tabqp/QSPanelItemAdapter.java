@@ -14,6 +14,8 @@ import java.util.List;
 final class QSPanelItemAdapter {
     private static final String QUICK_TILE_BOX_CLASS =
             Stock.QS + "domain.model.items.QuickTileBox";
+    private static final String MULTI_SIM_CLASS =
+            Stock.QS + "domain.model.items.MultiSimPreferredBar";
 
     private final Class<?> itemClass;
     private final Field spanWidth;
@@ -41,6 +43,17 @@ final class QSPanelItemAdapter {
     /** Returns the original list if geometry is unchanged; otherwise rebuilds only changed items. */
     List<?> normalize(List<?> source, int sourceColumns, int targetColumns, boolean portrait)
             throws ReflectiveOperationException {
+        return normalize(source, sourceColumns, targetColumns, portrait, 0);
+    }
+
+    /**
+     * Dynamic Multi-SIM width is stored separately from ordinary GridTileData. A positive
+     * multiSimWidth pins that wrapper to the already-scaled sidecar width while the other
+     * items continue to use the shared grid normalizer.
+     */
+    List<?> normalize(List<?> source, int sourceColumns, int targetColumns,
+                      boolean portrait, int multiSimWidth)
+            throws ReflectiveOperationException {
         if (source == null || source.isEmpty()) return source;
 
         List<GridLayout.Tile> input = new ArrayList<>(source.size());
@@ -56,8 +69,11 @@ final class QSPanelItemAdapter {
             Object wrappedTile = gridTileItem.get(item);
             boolean fullWidth = wrappedTile != null
                     && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
+            int fixedWidth = portrait && multiSimWidth > 0 && wrappedTile != null
+                    && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
+                    ? multiSimWidth : 0;
             input.add(new GridLayout.Tile(item, new IdentityToken(item), x, y,
-                    width, height, fullWidth));
+                    width, height, fullWidth, fixedWidth));
         }
 
         List<GridLayout.Tile> normalized = GridLayout.normalize(

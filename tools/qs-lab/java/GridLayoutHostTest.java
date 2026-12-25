@@ -12,12 +12,13 @@ public final class GridLayoutHostTest {
         keepsExpandedItemsBeforeLegacyItems();
         fillsQuickTileBoxOuterSpanWithoutTouchingItsPayload();
         expandsQuickTileBoxWhenCoordinateWidthAlreadyMatches();
+        preservesSeparatelySavedDynamicTileWidth();
         resolvesCollisionsWithoutOverlappingOrDroppingItems();
         leavesLandscapeUnchanged();
         rejectsDuplicateIdentityAndInvalidWidth();
         rejectsUnsafeVerticalCoordinates();
         clampsExtremeHorizontalCoordinatesWithoutOverflow();
-        System.out.println("GridLayoutHostTest: 9 test groups passed");
+        System.out.println("GridLayoutHostTest: 10 test groups passed");
     }
 
     private static void preservesAllTilesAtEverySupportedWidth() {
@@ -53,6 +54,22 @@ public final class GridLayoutHostTest {
         GridLayout.Tile box = new GridLayout.Tile(new Object(), "tilebox", 0, 2, 4, 1, true);
         GridLayout.Tile result = GridLayout.normalize(Arrays.asList(box), 8, 8, true).get(0);
         require(result.width == 8, "QuickTileBox should expand at fixed source width");
+    }
+
+    private static void preservesSeparatelySavedDynamicTileWidth() {
+        GridLayout.Tile dynamic = new GridLayout.Tile(
+                "multi-sim", "multi-sim", 0, 0, 4, 1, false, 3);
+        GridLayout.Tile result = GridLayout.normalize(
+                Arrays.asList(dynamic), 4, 6, true).get(0);
+        require(result.width == 3,
+                "dynamic Multi-SIM width must come from its independent span sidecar");
+
+        GridLayout.Tile sameWidthSource = new GridLayout.Tile(
+                "multi-sim", "multi-sim", 0, 0, 4, 1, false, 3);
+        GridLayout.Tile sameWidthResult = GridLayout.normalize(
+                Arrays.asList(sameWidthSource), 6, 6, true).get(0);
+        require(sameWidthResult.width == 3,
+                "dynamic width correction must also run when source and target grid widths match");
     }
 
     private static void resolvesCollisionsWithoutOverlappingOrDroppingItems() {

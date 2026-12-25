@@ -122,8 +122,8 @@ jobs:
           DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$APK_SIGNED" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
           [[ "$APP_ID" == "io.github.hyeokyoo.tabqp" ]]
-          [[ "$VERSION_CODE" == "20" ]]
-          [[ "$VERSION_NAME" == "0.6.0-rework" ]]
+          [[ "$VERSION_CODE" == "21" ]]
+          [[ "$VERSION_NAME" == "0.7.0-qs-test" ]]
           [[ "$MIN_SDK" == "34" ]]
           [[ "$DEBUGGABLE" == "false" ]]
 
@@ -147,7 +147,7 @@ jobs:
           [[ "$XPOSED_ENTRY" == "io.github.hyeokyoo.tabqp.MainHook" ]]
 
           "$APKANALYZER" dex packages --defined-only "$APK_SIGNED" > "$RUNNER_TEMP/dex-packages.txt"
-          for required_class in MainHook GridColumns GridLayout QSPanelItemAdapter SettingsActivity; do
+          for required_class in MainHook GridColumns GridLayout QSPanelItemAdapter PortraitQuickSettingsHooks PortraitResizeHooks SettingsActivity; do
             if ! grep -Fq "$required_class" "$RUNNER_TEMP/dex-packages.txt"; then
               echo "::error::Required module class is missing from APK: $required_class"
               exit 1
@@ -168,9 +168,13 @@ jobs:
           APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
 
           IMPORTANT:
-          This artifact verifies APK packaging, signature, metadata, and Xposed entry point.
-          The current rework MainHook does not yet install the Quick Settings behavior hooks.
-          It is not a fix for resize, columns 5-8, or the available-tiles Add/Remove page.
+          This artifact includes portrait Quick Settings renderer, edit-focus, GridStore,
+          reorder, selected-panel geometry, native edit lifecycle, Add/Remove bounds,
+          resize-constraint, drag-validator, and Multi-SIM span hooks.
+          Samsung continues to own the native editor, Add/Remove transactions, and DataStore.
+          The available-page view shares the hooked SpannableGrid when that method is used;
+          a separate available-page renderer/state path has not yet been independently mapped.
+          Target-device behavior is not verified by this build and requires user-side testing.
           EOF
 
           {
@@ -184,7 +188,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: packaging test only; no Quick Settings behavior hooks are installed yet"
+            echo "- Functional status: behavior hooks included; device verification pending; available-page renderer path still requires runtime confirmation"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

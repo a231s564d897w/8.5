@@ -1,5 +1,6 @@
 package io.github.hyeokyoo.tabqp;
 
+import com.android.systemui.samsung.quicksetting.domain.model.items.MultiSimPreferredBar;
 import com.android.systemui.samsung.quicksetting.domain.model.items.QuickTileBox;
 
 import java.util.ArrayList;
@@ -12,10 +13,11 @@ public final class QSPanelItemAdapterHostTest {
         preservesTheOriginalListWhenNoGeometryChanges();
         expandsQuickTileBoxOuterSpanOnly();
         expandsQuickTileBoxWhenWidthAlreadyMatches();
+        restoresDynamicMultiSimWidthFromItsSidecar();
         keepsEveryItemAndResolvesCollisions();
         rejectsUnexpectedPanelItemTypes();
         recognizesKotlinMangledCopyDefaultNames();
-        System.out.println("QSPanelItemAdapterHostTest: 7 test groups passed");
+        System.out.println("QSPanelItemAdapterHostTest: 8 test groups passed");
     }
 
     private static void adaptsSelectedPanelItemSpansUsingCopyDefault() throws Exception {
@@ -57,6 +59,14 @@ public final class QSPanelItemAdapterHostTest {
                 .normalize(Arrays.asList(box), 8, 8, true).get(0);
         require(result.spanWidth == 8, "QuickTileBox outer item should expand at fixed width");
         require(result.gridTileItem == innerGrid, "QuickTileBox inner grid must remain untouched");
+    }
+
+    private static void restoresDynamicMultiSimWidthFromItsSidecar() throws Exception {
+        FakeQSPanelItem multiSim = item("Multi-SIM", 4, 1, 0, new MultiSimPreferredBar());
+        FakeQSPanelItem restored = (FakeQSPanelItem) adapter()
+                .normalize(Arrays.asList(multiSim), 4, 6, true, 3).get(0);
+        require(restored.spanWidth == 3,
+                "Multi-SIM wrapper must use its independently persisted custom span");
     }
 
     private static void keepsEveryItemAndResolvesCollisions() throws Exception {
