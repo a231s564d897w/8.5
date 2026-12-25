@@ -2,18 +2,19 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
-## Latest Update — 2026-12-26 — Direct GitHub integration merged; final release build running
+## Latest Update — 2026-12-26 — Behavior hooks compile; signing download retry added
 
-- **GitHub-only source workflow:** implementation changes were committed directly on `qs-fixes-staging`, reviewed there, then squash-merged via PR #1. No local source drafts were transferred into the repository. `main` remains untouched.
-- **Current branch/commit:** `rework` HEAD `c0d5581a58080ecd705774496e5db546449e66fb`.
-- **Implemented source:** MainHook now installs `PortraitQuickSettingsHooks` and `PortraitResizeHooks` in the main SystemUI process after the SafeMode gate. Hooks cover portrait renderer width, edit focus, Compose GridStore size publisher, bounds checks, native reorder, selected-panel geometry, pre-edit normalization, Add/Remove bounds, native drop containment, and Samsung DataStore-success tracking. Resize hooks cover tile constraints, drag validation, Multi-SIM resize affordance/interface defaults, and its separate dynamic span persistence.
-- **Latest targeted Add-page correction:** native containment detection now includes `QuickPanelViewModelImpl.canDropOnPanel` and `GridStoreImpl.checkInBound`, in addition to mapped commit/drop/resize frames. Only the exact origin-anchored four-column container is widened when the proposed tile fits.
-- **Dynamic tile preservation:** production `GridLayout` and `QSPanelItemAdapter` preserve the separately stored Multi-SIM span during panel normalization. Host and Android unit tests cover this case.
-- **Workflow cleanup:** the old duplicate `QS Lab and Android Build` push workflow was retired/no-op'd; its active duplicate run was cancelled by its existing concurrency group. Its host tests had passed before cancellation. The intended release workflow includes all QS Lab checks, Android release unit tests, build, signature and manifest checks, and verifies both behavior-hook classes are in DEX.
-- **Verification:** final release run `51853473661` for this exact HEAD has passed the host regression step. At this checkpoint Android `testReleaseUnitTest assembleRelease` is still in progress; signing and artifact upload have not started. The earlier candidate build on `fcc7cf8` compiled but was cancelled during signing when the final Add-page correction superseded it; no artifact from that candidate was published.
-- **Available-page limitation:** the common `SpannableGridKt` renderer is widened and logs when the Add/available page calls it; mapped native Add pre-check/commit bounds and optional Remove paths are widened. A distinct available-page renderer/state store is not independently mapped. Issue 3 remains provisional until runtime logs confirm the page uses the shared renderer and Add/Remove succeed on-device.
-- **Current bug status:** resize IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 IMPLEMENTED / DEVICE TEST PENDING; available tiles/Add/Remove PARTIALLY INTEGRATED / DEVICE PATH CONFIRMATION PENDING. No issue is marked fixed.
-- **Next action:** complete run `51853473661`; if it succeeds, verify and provide its APK + SHA-256. Then user tests the candidate on the target phone. Update this block with the final run/artifact result before closing this task.
+- **Current source branch:** `rework`; behavior implementation is in commit `c0d5581a58080ecd705774496e5db546449e66fb`. `main` unchanged. A later docs-only checkpoint and a release-workflow retry correction are on `rework`.
+- **Direct GitHub implementation:** portrait grid/editor and resize hooks were committed on the staging branch, reviewed, and squash-merged by PR #1. No local source edits were transferred.
+- **Implemented behavior paths:** renderer width, edit focus, Compose GridStore publisher, bounds, reorder, selected-panel normalization, pre-edit state prep, native Add/Remove bounds, narrow drop containment and Samsung DataStore-success marker tracking. Resize constraints and validator are widened while preserving tile-specific caps; Multi-SIM interface/default span and sidecar persistence are covered. Samsung remains the editor/store/Add-Remove/DataStore owner.
+- **Latest Add-page refinement:** containment stack matcher includes native `QuickPanelViewModelImpl.canDropOnPanel` and `GridStoreImpl.checkInBound` in addition to commit/drop/resize frames.
+- **Host suite:** passed on the final source commit. 29 Python QS Lab tests passed, including geometry, identity, editor lifecycle, resize/Multi-SIM, columns 5–8 and simulated Add/Remove paths. Production Java host/JUnit coverage is also run by the same script/release test workflow.
+- **Android release build:** run `51853473661` compiled Java, completed `testReleaseUnitTest`, and completed `assembleRelease` successfully (`BUILD SUCCESSFUL`).
+- **APK packaging failure:** the same run failed only at pinned signing-key download because `raw.githubusercontent.com` returned HTTP 503. No certificate/hash mismatch occurred; signing and upload did not complete, so no APK artifact exists from that run.
+- **Workflow correction:** commit `0b0e2060a612be542abdbab4b18a3cb817c35ebb` adds six bounded retries (max 90 seconds) to each pinned key/certificate download. The final release workflow automatically reruns for this workflow-file change; the source behavior code is unchanged.
+- **Available-page limitation:** shared `SpannableGridKt` is widened, and the code logs if the available page calls it. Native Add pre-check/commit bounds and matching Remove paths are widened. A distinct available-page renderer/state store is not independently mapped. Treat Add/Remove as PARTIAL until the on-device marker and operation results confirm.
+- **Bug status:** resize IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 IMPLEMENTED / DEVICE TEST PENDING; available tiles/Add/Remove PARTIALLY INTEGRATED / DEVICE PATH CONFIRMATION PENDING. No issue is marked fixed without phone evidence.
+- **Exact next action:** verify the retry-enabled release run and its artifact. Do not ask for another install until a signed APK for this exact source revision has passed workflow verification.
 
 ## Latest Update — 2026-12-26
 
@@ -29,12 +30,12 @@
 ## Current State
 
 - **Updated:** 2026-12-26
-- **Reference:** `main` preserved and unchanged.
-- **Active branch:** `rework`, HEAD `c0d5581a58080ecd705774496e5db546449e66fb`.
-- **Implementation:** real portrait grid/editor and resize hooks integrated; available-page shared renderer and Add/Remove bounds included, but distinct page path still requires device/runtime confirmation.
-- **CI:** host regression step passed; final release run `51853473661` is currently in Android release unit tests / APK assembly. No artifact from the final source commit yet.
-- **Expected APK:** `0.7.0-qs-test` / versionCode 21, only if final workflow succeeds.
-- **Status:** GITHUB IMPLEMENTATION MERGED / HOST TESTS PASS / RELEASE BUILD IN PROGRESS / DEVICE TEST PENDING
+- **Reference:** `main` preserved, unchanged.
+- **Active branch:** `rework`; behavior-source commit `c0d5581a58080ecd705774496e5db546449e66fb`; retry-enabled signing workflow commit `0b0e2060a612be542abdbab4b18a3cb817c35ebb`.
+- **Implementation:** real portrait grid/editor and resize hooks are integrated; available-page shared renderer/Add/Remove bounds are included, but page-specific path requires runtime confirmation.
+- **CI:** host QS Lab passed; Android release unit tests and APK assembly passed. Initial signing-key download failed with a transient HTTP 503; bounded retries have now been added.
+- **Artifact:** no verified signed APK has been uploaded yet. Expected version is `0.7.0-qs-test` / versionCode 21.
+- **Status:** GITHUB IMPLEMENTATION MERGED / HOST TESTS PASS / RELEASE COMPILE + UNIT TESTS PASS / SIGNING RETRY RUN PENDING / DEVICE TEST PENDING
 
 ## Goal
 
