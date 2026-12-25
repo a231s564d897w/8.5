@@ -58,12 +58,14 @@ final class PortraitQuickSettingsHooks {
     private static final String SAVE_EXTRA = "tabqp_pending_portrait_save";
     private static final String POSTPROCESSOR_COLUMNS_EXTRA = "tabqp_postprocess_columns";
     private static final String POSTPROCESSOR_SOURCE_COLUMNS_EXTRA = "tabqp_postprocess_source_columns";
+    private static final String TRANSACTION_DEPTH_EXTRA = "tabqp_grid_transaction_depth";
     private static final long SAVE_TTL_MS = 120_000L;
     private static final int MAX_PENDING_SAVES = 16;
 
     private static final AtomicBoolean INSTALLED = new AtomicBoolean(false);
     private static final Object SAVE_LOCK = new Object();
     private static final ArrayList<PendingSave> PENDING_SAVES = new ArrayList<>();
+    private static final ThreadLocal<Integer> GRID_TRANSACTION_DEPTH = new ThreadLocal<>();
 
     private static volatile Object selectedPanelStore;
     private static volatile Object liveGridStore;
@@ -106,6 +108,7 @@ final class PortraitQuickSettingsHooks {
         installStep("selected panel geometry", () -> hookPanelStore(loader));
         installStep("native edit lifecycle", () -> hookEditMode(loader));
         installStep("available-page Add/Remove bounds", () -> hookAddRemoveTransactions(loader));
+        installStep("native drop/resize transaction markers", () -> hookSceneTransactions(loader));
         installStep("native drop containment", () -> hookDropContainment(loader));
         installStep("Samsung DataStore acknowledgement", () -> hookDurableSave(loader));
 
@@ -705,12 +708,19 @@ final class PortraitQuickSettingsHooks {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     if (!isPortrait()) return;
+                    enterGridTransaction(param);
                     liveGridStore = param.thisObject;
+                    registerGridSizeFlow(param.thisObject);
                     try {
                         syncGridStoreWidth(param.thisObject, Prefs.portraitColumns());
                     } catch (Throwable t) {
                         Util.log("GridStore.checkInBound width sync skipped: " + t);
                     }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    leaveGridTransaction(param);
                 }
             });
             count++;
@@ -743,6 +753,7 @@ final class PortraitQuickSettingsHooks {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     if (!isPortrait()) return;
+                    enterGridTransaction(param);
                     int columns = Prefs.portraitColumns();
                     int rows = (Integer) param.args[2];
                     if (columns < GridColumns.MIN || columns > GridColumns.MAX
@@ -769,6 +780,11 @@ final class PortraitQuickSettingsHooks {
                         Util.log("native reorder now receives " + columns
                                 + " columns and preserves Samsung's measured row count " + rows);
                     }
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    leaveGridTransaction(param);
                 }
             });
             count++;
@@ -892,6 +908,7 @@ final class PortraitQuickSettingsHooks {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     if (!isPortrait()) return;
+                    enterGridTransaction(param);
                     try {
                         Object grid = XposedHelpers.getObjectField(param.thisObject, "gridStore");
                         Object panel = XposedHelpers.getObjectField(param.thisObject, "panelItemStore");
@@ -914,6 +931,11 @@ final class PortraitQuickSettingsHooks {
                                 + " transaction bounds sync skipped: " + t);
                     }
                 }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    leaveGridTransaction(param);
+                }
             });
 
             if (add) addCount++;
@@ -929,6 +951,52 @@ final class PortraitQuickSettingsHooks {
             Util.log("QuickPanelViewModelImpl.commitRemoveTile* was not found; native Remove remains untouched");
         } else {
             Util.log("native Remove transaction bounds hooks installed: " + removeCount);
+        }
+    }
+
+    private static void hookSceneTransactions(ClassLoader loader) throws Exception {
+        Class<?> scene = XposedHelpers.findClass(SCENE_VM, loader);
+        int count = 0;
+        for (Method method : scene.getDeclaredMethods()) {
+            String name = method.getName();
+            if (!name.startsWith("commitDrop") && !"commitResizeTiles".equals(name)) continue;
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (isPortrait()) enterGridTransaction(param);
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    leaveGridTransaction(param);
+                }
+            });
+            count++;
+        }
+
+        if (count == 0) {
+            Util.log("QuickSettingSceneViewModel commitDrop/commitResize transaction methods not found");
+        } else {
+            Util.log("native drop/resize transaction markers installed: " + count);
+        }
+    }
+
+    private static void enterGridTransaction(XC_MethodHook.MethodHookParam param) {
+        Integer current = GRID_TRANSACTION_DEPTH.get();
+        int depth = current == null ? 0 : current;
+        param.setObjectExtra(TRANSACTION_DEPTH_EXTRA, depth);
+        GRID_TRANSACTION_DEPTH.set(depth + 1);
+    }
+
+    private static void leaveGridTransaction(XC_MethodHook.MethodHookParam param) {
+        Object previous = param.getObjectExtra(TRANSACTION_DEPTH_EXTRA);
+        if (!(previous instanceof Integer)) return;
+        int depth = (Integer) previous;
+        if (depth <= 0) {
+            GRID_TRANSACTION_DEPTH.remove();
+        } else {
+            GRID_TRANSACTION_DEPTH.set(depth);
         }
     }
 
@@ -986,25 +1054,8 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static boolean isNativeGridEditTransaction() {
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String name = frame.getClassName();
-            String method = frame.getMethodName();
-
-            if (QUICK_PANEL_VM.equals(name)
-                    && (method.startsWith("commitAddTile")
-                    || method.startsWith("commitRemoveTile")
-                    || method.contains("canDropOnPanel"))) {
-                return true;
-            }
-            if (SCENE_VM.equals(name)
-                    && (method.startsWith("commitDrop") || "commitResizeTiles".equals(method))) {
-                return true;
-            }
-            if (GRID_STORE.equals(name) && "checkInBound".equals(method)) {
-                return true;
-            }
-        }
-        return false;
+        Integer depth = GRID_TRANSACTION_DEPTH.get();
+        return depth != null && depth > 0;
     }
 
     private static void syncGridStoreWidth(Object store, int columns) throws Throwable {
