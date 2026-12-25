@@ -13,9 +13,15 @@ public final class MultiSimSpanPolicyTest {
     }
 
     @Test
-    public void restoresCustomSpanProportionally() {
+    public void restoresCustomSpanProportionallyWithoutAllowingWidthsBelowThree() {
         assertEquals(4, MultiSimSpanPolicy.restoreSavedWidth(4, 3, 5));
         assertEquals(6, MultiSimSpanPolicy.restoreSavedWidth(5, 5, 6));
+    }
+
+    @Test
+    public void rejectsSavedWidthsBelowNativeResizeMinimum() {
+        assertEquals(4, MultiSimSpanPolicy.restoreSavedWidth(5, 1, 8));
+        assertEquals(4, MultiSimSpanPolicy.restoreSavedWidth(5, 2, 8));
     }
 
     @Test
