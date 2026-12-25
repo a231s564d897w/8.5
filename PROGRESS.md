@@ -5,22 +5,21 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Current HEAD:** `5dbf1384baa1d5d803bdb3f5301e626698bd565c`
-- **Phase:** 1 — Source/dependency audit complete; Phase 2 — QS Lab integrated.
-- **Completed:** Added `tools/qs-lab/` to the branch: One UI 8.5 DEX contract fixture, synthetic regression scenarios, host-side layout/editor model, Java recursive reflection lookup tests, and runner.
-- **Tests actually run before commit:** 24 Python tests passed; 3 Java assertions passed. The same source files were fetched back from GitHub and verified after commit.
-- **Test boundary:** This is a contract simulator, not production-hook execution or Samsung UI emulation. No Gradle build, GitHub Actions run, LSPosed runtime test, or device test has run yet.
-- **Environment:** Java 21 and Python 3.13 available; no local Gradle/Android SDK. Use GitHub Actions for Android Gradle build.
-- **Next action:** Add a `rework` branch CI workflow that runs the QS Lab and Android Gradle tests/build; then begin minimal module foundation and targeted upstream cleanup.
+- **Current HEAD:** `99c1a63edfd79a7aff6201d087bb85b51764c86b`
+- **Phase:** 1 — Source/dependency audit complete; Phase 2 — QS Lab integrated and CI configured.
+- **Completed:** Committed the QS Lab; verified its committed files; added `.github/workflows/qs-lab.yml` with a host-test gate followed by Android Gradle unit/build checks. CI triggers only on changes to workflow, app/build, wrapper, or QS Lab paths so progress-only edits do not start builds.
+- **Tests:** Local runner passed 24 Python tests and 3 Java assertions. GitHub Actions run `51840127272`: host QS Lab job passed. The Android build job was cancelled during SDK setup when the workflow was updated; its retry was accepted and is currently pending.
+- **Test boundary:** No Gradle build success has been recorded yet. The host simulator is a contract model, not production-hook execution, Samsung UI emulation, LSPosed runtime, or device testing.
+- **Environment:** Java 21 and Python 3.13 available locally; no local Gradle/Android SDK.
+- **Next action:** Verify the retried Android CI job; fix only evidenced build/workflow failures, then start the minimal module foundation and source cleanup.
 
 ## Current State
 
 - **Updated:** 2026-12-26 UTC
 - **Branch:** `rework`
 - **Baseline:** upstream `main` snapshot, commit `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`
-- **Latest audited branch HEAD:** `13513f8c6f768dcfcfdbef1d3d509e940b2965af`
-- **Current implementation:** No production hooks changed; host-side QS Lab prototype exists locally and awaits repository integration.
-- **Status:** BASELINE VERIFIED / SOURCE AUDIT COMPLETED / LOCAL CONTRACT TESTS PASSING
+- **Current implementation:** No production hooks changed. QS Lab and CI are integrated.
+- **Status:** BASELINE VERIFIED / SOURCE AUDIT COMPLETE / HOST REGRESSION TESTS PASS / ANDROID CI RETRY PENDING
 
 ## Goal
 
@@ -132,3 +131,12 @@ Before relying on this file, compare its latest edit commit with the current bra
 - Verified current `rework` HEAD is `5dbf1384baa1d5d803bdb3f5301e626698bd565c`; fetched the committed files back from GitHub.
 - Tests before commit: 24 Python tests passed and 3 Java reflection assertions passed. No Android Gradle, CI, LSPosed, or device test.
 - Next action: add branch CI for the lab and Android build, then prepare the minimum One UI 8.5 module foundation.
+
+
+### 2026-12-26 — QS Lab and branch CI integration
+- Added and verified the internal QS Lab files on `rework`; local execution passed 24 Python tests and 3 Java assertions.
+- Added `.github/workflows/qs-lab.yml`: the QS Lab runs first; Android unit tests and debug APK build run only if the host regression job passes. Path filters avoid rerunning builds for progress-only documentation updates.
+- GitHub run `51840127272` host job passed. Its first Android job was cancelled during SDK setup by a concurrent workflow update; an explicit retry was accepted and is pending. Do not label Android build passed until the retry completes.
+- No production source has been deleted or modified; no device tests performed.
+- Next action: verify the Android retry and then begin the minimal module foundation / targeted cleanup.
+
