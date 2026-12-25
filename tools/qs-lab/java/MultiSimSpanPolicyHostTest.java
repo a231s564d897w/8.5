@@ -14,7 +14,7 @@ public final class MultiSimSpanPolicyHostTest {
                 "invalid sidecar must fall back to native four-column default");
         require(MultiSimSpanPolicy.restoreSavedWidth(5, 0, 8) == 4,
                 "invalid zero-width sidecar must fail closed to native default");
-        System.out.println("MultiSimSpanPolicyHostTest: 12 assertions passed");
+        System.out.println("MultiSimSpanPolicyHostTest: 9 assertions passed");
     }
 
     private static void require(boolean value, String message) {
