@@ -101,6 +101,14 @@ Before relying on this file, compare its latest edit commit with the current bra
 
 ## Change Log
 
+### 2026-12-26 — Resume audit and current branch verification
+- Rechecked the live `rework` branch and corrected the prior conversation checkpoint: the branch had already advanced through the QS Lab, shared geometry engine, selected-panel adapter, and green Android CI.
+- Confirmed the tablet-only Java feature cluster is absent from the current branch tree; no additional cleanup deletion is required from that original cluster.
+- Confirmed `MainHook` remains a minimal process/safe-mode gate and does not yet install SystemUI hooks.
+- Confirmed CI run `51842762148` passed for functional commit `fa13ee9`; current HEAD `57023e5` is a later documentation checkpoint.
+- Next action: resolve source-coordinate tracking and edit-state gating before wiring renderer, focus, store, reorder, and adapter hooks.
+
+
 ### 2026-12-26 — Initial baseline and scope
 - Confirmed `rework` was created from the upstream `main` snapshot at `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`.
 - Preserved the existing One UI 8.5 implementation on its separate branch as historical reference; it is not copied wholesale into this clean start.
