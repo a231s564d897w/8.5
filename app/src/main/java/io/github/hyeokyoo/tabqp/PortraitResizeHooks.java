@@ -448,34 +448,32 @@ final class PortraitResizeHooks {
 
     static int readMultiSimSpanWidth(int columns) {
         columns = GridColumns.clamp(columns);
-        if (columns <= GridColumns.MIN) return GridColumns.MIN;
+        // Keep Samsung's native 4x1 default unless a committed custom span exists.
+        // Using the selected grid width here made Multi-SIM fill all five columns;
+        // TilePacking then placed the following tile at x=5, outside a 5-column grid.
+        int fallback = MultiSimSpanPolicy.defaultWidth(columns);
 
         try {
             Context app = AndroidAppHelper.currentApplication();
-            if (app == null) return columns;
+            if (app == null) return fallback;
 
             File file = new File(app.getFilesDir(), MULTI_SIM_MARKER);
-            if (!file.isFile() || file.length() > 24) return columns;
+            if (!file.isFile() || file.length() > 24) return fallback;
 
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     new FileInputStream(file), StandardCharsets.UTF_8))) {
                 String line = reader.readLine();
-                if (line == null) return columns;
+                if (line == null) return fallback;
                 String[] parts = line.trim().split(":", -1);
-                if (parts.length != 2) return columns;
+                if (parts.length != 2) return fallback;
 
                 int savedColumns = Integer.parseInt(parts[0]);
                 int savedWidth = Integer.parseInt(parts[1]);
-                if (savedColumns < GridColumns.MIN || savedColumns > GridColumns.MAX
-                        || savedWidth < 1 || savedWidth > savedColumns) {
-                    return columns;
-                }
-
-                return Math.max(1, Math.min(columns,
-                        Math.round(savedWidth * (columns / (float) savedColumns))));
+                return MultiSimSpanPolicy.restoreSavedWidth(
+                        savedColumns, savedWidth, columns);
             }
         } catch (Throwable ignored) {
-            return columns;
+            return fallback;
         }
     }
 
