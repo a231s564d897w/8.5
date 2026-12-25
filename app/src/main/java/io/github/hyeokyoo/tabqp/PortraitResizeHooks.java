@@ -34,7 +34,7 @@ final class PortraitResizeHooks {
     private static final String MULTI_SIM = ITEMS + "MultiSimPreferredBar";
     private static final String MEDIA_PLAYER = ITEMS + "MediaPlayer";
     private static final String VALIDATOR = "validateTileSpanSize-2NWLvuI";
-    private static final String MULTI_SIM_MARKER = "tabqp_multisim_span_width_v1";
+    private static final String MULTI_SIM_MARKER = "tabqp_multisim_span_width_v2";
     private static final int MULTI_SIM_MIN_WIDTH = 3;
 
     private static volatile Constructor<?> constraintsConstructor;
