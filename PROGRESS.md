@@ -1,14 +1,15 @@
 # Project Progress
 
-> This file is the current, compact continuity checkpoint. Read it before starting work and verify its recorded branch/commit against GitHub HEAD. Keep the newest state here and append one short entry to the change log after each meaningful task.
+> This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. Keep the newest state here and append one short entry to the change log after each meaningful task.
 
 ## Current State
 
 - **Updated:** 2026-12-26 UTC
 - **Branch:** `rework`
 - **Baseline:** upstream `main` snapshot, commit `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`
+- **Last inspected branch HEAD before this checkpoint update:** `905ad27344b358a2e6ed602007f5f80c3060ac8b`
 - **Current implementation:** Not started on this branch.
-- **Status:** BASELINE VERIFIED / SCOPE SET / SOURCE AUDIT PENDING
+- **Status:** BASELINE VERIFIED / SCOPE SET / INITIAL SOURCE AUDIT COMPLETED
 
 ## Goal
 
@@ -31,6 +32,28 @@ Explicitly exclude unrelated tablet features: dual shade, notification-card modi
 Do not redesign the settings application. Keep only a minimal, low-maintenance control for the selected portrait column count and any essential status/restart action. Spend implementation effort on SystemUI behavior, not app appearance.
 
 Do not replace Samsung's native tile store, editor, add/remove logic, persistence, or rollback with competing implementations. Hook only the verified paths necessary to extend portrait geometry and resize behavior.
+
+## Implementation Plan
+
+1. **Source/dependency audit:** classify every source file, resource, dependency, and document as KEEP, REMOVE, or REWRITE. Trace references before deleting shared helpers. Treat the old One UI 8.5 implementation as research/reference only; do not transplant it wholesale.
+2. **Headless test harness:** establish executable host-side tests and target-specific fixtures before writing new hooks. Test shared production logic, not a separate mock copy.
+3. **Minimal module foundation:** trim the entry point, preference reader, settings screen, resources, and diagnostics. Keep only one 4–8 portrait-column setting plus essential status/restart handling. No visual redesign or preview.
+4. **One UI 8.5 QS implementation:** independently map and implement renderer width, edit-focus geometry, state-store bounds, movement/resize validation, visible resize affordances, and correct commit behavior.
+5. **Native editor integrity:** verify the available-tiles page, add/remove flow, special items, and save/reload lifecycle. Preserve Samsung's own editor, persistence, and rollback.
+6. **Regression and release gate:** run host simulations, Java tests, static contract/privacy checks, and Gradle CI before pushing functional changes. Actual SystemUI/LSPosed testing remains the final compatibility gate.
+
+## Initial Source Audit
+
+The clean upstream snapshot is a tablet-focused project, not an already suitable One UI 8.5 foundation. Its entry point installs dual-shade, notification, blur, two-column notification, tablet landscape, scaling, and tablet grid features. These are outside the target scope.
+
+Large removal/rewrite candidates identified from the source tree:
+- Tablet features: `DualShade`, `DualShadePreviewView`, `NotiCard`, `PanelBlur`, `TwoColumn`, `Picker`, `UiScale`, `GridHeightFix`, `DefaultLandscape`, `LandscapeArranger`, `LandscapeGrid`, `LandscapeLayout`, and the tablet-specific `GridStore` helper.
+- Settings UI: replace the preview-heavy, multi-switch `SettingsActivity` with a minimal native settings screen.
+- Documentation media: the existing tablet screenshots and preview images total approximately 11.36 MiB; remove them when their corresponding tablet documentation is removed.
+- Review `Diag`, `FieldRef`, `ResRef`, `SafeMode`, `Prefs`, `Stock`, and `Util` individually. Retain helpers only when the focused implementation or essential safety needs them.
+- Keep the license and required Android/Gradle/Xposed packaging foundation. Remove optional localization/docs only if they are not required.
+
+These are audit candidates, not deletion claims. Check all references and build/test dependencies before removal. In particular, do not confuse the upstream Java `GridStore` helper with Samsung's internal SystemUI `GridStoreImpl` contract.
 
 ## Test and Release Gate
 
@@ -58,19 +81,26 @@ Tests must exercise production logic where possible; avoid a disconnected mock i
 
 After each meaningful task, update this file with:
 - UTC update date;
-- branch and current HEAD commit;
+- branch and last inspected HEAD;
 - status and phase;
 - completed work;
 - tests actually run and their results;
 - remaining work and the exact next action.
 
-Before relying on this file, compare its recorded HEAD with the current branch HEAD. If they differ, inspect the newer commits and update this checkpoint before continuing. Never mark proposed, simulated, built, or statically checked work as device-tested.
+Before relying on this file, compare its latest edit commit with the current branch HEAD. If newer commits exist, inspect them and update this checkpoint before continuing. Never mark proposed, simulated, built, or statically checked work as device-tested.
 
 ## Change Log
 
 ### 2026-12-26 — Initial baseline and scope
-- Confirmed `rework` is identical to the upstream `main` snapshot at `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`.
+- Confirmed `rework` was created from the upstream `main` snapshot at `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`.
 - Preserved the existing One UI 8.5 implementation on its separate branch as historical reference; it is not copied wholesale into this clean start.
 - Recorded the target behavior, exclusions, privacy rules, test gate, and incremental update requirement.
 - Tests: repository ancestry and source tree inspected; no implementation/build/device tests run.
-- Next action: audit the upstream source's dependency graph and retain only the minimal module foundation before implementing the One UI 8.5 QS behavior.
+- Next action: inspect the focused source dependencies and begin the headless test harness before removing or rewriting production code.
+
+### 2026-12-26 — Upstream source scope audit
+- Confirmed the clean source is the upstream tablet project and its `MainHook` installs multiple unrelated tablet features.
+- Identified the tablet hook classes, preview-heavy settings screen, and documentation images as cleanup candidates.
+- Confirmed the documentation images alone occupy approximately 11.36 MiB in the upstream tree.
+- Tests: source tree and key entry/settings/manifest/build files inspected; no code deleted, no Gradle build, and no device test.
+- Next action: build a dependency/reference map, then implement the host-side QS contract and geometry tests before writing new One UI 8.5 hooks.
