@@ -10,6 +10,7 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 javac -d "$TMP" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/GridColumns.java" \
+    "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/MultiSimSpanPolicy.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/GridLayout.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/Stock.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/QSPanelItemAdapter.java" \
@@ -19,11 +20,13 @@ javac -d "$TMP" \
     "$ROOT/java/MethodResolver.java" \
     "$ROOT/java/MethodResolverHostTest.java" \
     "$ROOT/java/GridColumnsHostTest.java" \
+    "$ROOT/java/MultiSimSpanPolicyHostTest.java" \
     "$ROOT/java/GridLayoutHostTest.java" \
     "$ROOT/java/QSPanelItemAdapterHostTest.java"
 
 java -cp "$TMP" MethodResolverHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.GridColumnsHostTest
+java -cp "$TMP" io.github.hyeokyoo.tabqp.MultiSimSpanPolicyHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.GridLayoutHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.QSPanelItemAdapterHostTest
 python3 -m unittest discover -s "$ROOT/tests" -v
