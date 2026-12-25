@@ -2,6 +2,16 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
+## Latest Update — 2026-12-26 — Stop invalid build loop; restore clean rework branch
+
+- **New Vector capture reviewed:** the latest `0.6.0-rework` SystemUI log only confirms module loading; its Quick Settings behavior hooks were not installed. It was a packaging smoke test, not a fix. The earlier legacy capture shows a 5-column renderer/focus width, 4-to-5 live GridStore updates and DataStore acknowledgements, but does not establish working resize commit, available-page behavior or restart persistence. It also records the Multi-SIM resize-enabled hierarchy lookup failure.
+- **Implementation attempt rejected before device testing:** focused SystemUI grid/resize hook classes were drafted locally, but the source transfer to the GitHub branch corrupted Java tokens. The Android release compile failed with syntax errors in both new hook classes; no APK was produced. A local stub compile is not an Android build or Samsung runtime verification.
+- **Branch safety:** `rework` was restored to clean baseline `ee369e485a103724acbefcb42b14b299d3f81657`. `main` was not changed. The failed hook commits are not part of the branch head and must not be treated as a valid implementation.
+- **No user retest requested:** the failed compile generated no test artifact. Do not ask the user to install another packaging-only build.
+- **Current status:** three persistent issues remain OPEN: (1) resize affordance/resize commit, (2) visibility and editability in columns 5–8, (3) available tiles/Add/Remove flow. Existing host tests remain preliminary only.
+- **Next implementation action:** integrate the source changes directly in a reliable repository workspace, verify exact file contents and run the Android release compile before considering a device-test APK. The available-page renderer must be traced independently rather than assumed to share the selected-page renderer.
+- **Status:** DEVICE LOGS REVIEWED / BEHAVIOR ATTEMPT FAILED AT SOURCE TRANSFER / NO APK / CLEAN BRANCH RESTORED / ALL THREE DEVICE FIXES PENDING.
+
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
