@@ -1,0 +1,70 @@
+name: QS Lab and Android Build
+
+on:
+  push:
+    branches:
+      - rework
+  pull_request:
+    branches:
+      - rework
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qs-rework-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qs-contract-tests:
+    name: Quick Settings contract regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Run host-side QS Lab
+        run: |
+          chmod +x tools/qs-lab/run-tests.sh
+          tools/qs-lab/run-tests.sh
+          python3 -m compileall -q tools/qs-lab
+
+  android-build:
+    name: Android module scaffold build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs: qs-contract-tests
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build and run Android unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
