@@ -1,4 +1,4 @@
-name: QS Lab and Android Build
+name: QS Lab (superseded by LSPosed Test APK)
 
 on:
   push:
@@ -6,85 +6,26 @@ on:
       - rework
     paths:
       - '.github/workflows/qs-lab.yml'
-      - 'app/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - 'tools/qs-lab/**'
   pull_request:
     branches:
       - rework
     paths:
       - '.github/workflows/qs-lab.yml'
-      - 'app/**'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - 'tools/qs-lab/**'
-  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keep the same group so this no-op revision cancels any duplicate legacy run
+# already active for rework. The release APK workflow uses a different group.
 concurrency:
   group: qs-rework-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  qs-contract-tests:
-    name: Quick Settings contract regression tests
+  retired:
+    if: ${{ false }}
+    name: Retired — checks now run in the release APK workflow
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Run host-side QS Lab
-        run: |
-          chmod +x tools/qs-lab/run-tests.sh
-          tools/qs-lab/run-tests.sh
-          python3 -m compileall -q tools/qs-lab
-
-  android-build:
-    name: Android module scaffold build
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    needs: qs-contract-tests
-    steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Build and run Android unit tests
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
+      - name: No duplicate build
+        run: echo "QS Lab and release tests are included in android-test-apk.yml."
