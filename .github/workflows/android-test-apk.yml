@@ -80,15 +80,19 @@ jobs:
 
           # Reuse the exact public AOSP development test key used by the prior
           # branch's test APKs. Pin its source commit and Git blob IDs.
-          git fetch --no-tags origin "$SIGNING_SOURCE_COMMIT"
-          KEY_PATH="ci/signing/aosp-testkey.pk8"
-          CERT_PATH="ci/signing/aosp-testkey.x509.pem"
-          [[ "$(git rev-parse "$SIGNING_SOURCE_COMMIT:$KEY_PATH")" == "$EXPECTED_KEY_BLOB" ]]
-          [[ "$(git rev-parse "$SIGNING_SOURCE_COMMIT:$CERT_PATH")" == "$EXPECTED_CERT_BLOB" ]]
-
           mkdir -p "$RUNNER_TEMP/qs-signing"
-          git show "$SIGNING_SOURCE_COMMIT:$KEY_PATH" > "$RUNNER_TEMP/qs-signing/testkey.pk8"
-          git show "$SIGNING_SOURCE_COMMIT:$CERT_PATH" > "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+          KEY_URL="https://raw.githubusercontent.com/a231s564d897w/8.5/$SIGNING_SOURCE_COMMIT/ci/signing"
+          curl --fail --silent --show-error --location \
+            "$KEY_URL/aosp-testkey.pk8" -o "$RUNNER_TEMP/qs-signing/testkey.pk8"
+          curl --fail --silent --show-error --location \
+            "$KEY_URL/aosp-testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+
+          ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.pk8")"
+          ACTUAL_CERT_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.x509.pem")"
+          echo "Pinned key blob: $ACTUAL_KEY_BLOB"
+          echo "Pinned certificate blob: $ACTUAL_CERT_BLOB"
+          [[ "$ACTUAL_KEY_BLOB" == "$EXPECTED_KEY_BLOB" ]]
+          [[ "$ACTUAL_CERT_BLOB" == "$EXPECTED_CERT_BLOB" ]]
           chmod 600 "$RUNNER_TEMP/qs-signing/testkey.pk8"
           chmod 644 "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
 
@@ -127,7 +131,9 @@ jobs:
           grep -Fq 'android:name="xposedmodule"' "$RUNNER_TEMP/manifest.xml"
           grep -Fq 'android:name="xposedminversion"' "$RUNNER_TEMP/manifest.xml"
           grep -Fq 'android:name="xposedsharedprefs"' "$RUNNER_TEMP/manifest.xml"
-          grep -Fq 'com.android.systemui' "$RUNNER_TEMP/manifest.xml"
+          AAPT2="${ANDROID_HOME}/build-tools/36.0.0/aapt2"
+          "$AAPT2" dump resources "$APK_SIGNED" > "$RUNNER_TEMP/resources.txt"
+          grep -Fq 'com.android.systemui' "$RUNNER_TEMP/resources.txt"
           if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/manifest.xml"; then
             echo "::error::Unexpected INTERNET permission in module manifest"
             exit 1
