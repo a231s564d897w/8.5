@@ -11,6 +11,8 @@ public final class GridTileDataAdapterHostTest {
     public static void main(String[] args) throws Exception {
         preservesEveryTileAcrossFiveToEightColumns();
         preservesAlreadyExpandedSavedCoordinates();
+        preservesValidFiveColumnCoordinatesWithoutRescaling();
+        repairsInvalidFiveColumnCoordinatesWithoutDroppingTiles();
         resolvesCollisionsWithoutDroppingTiles();
         leavesLandscapeAndFourColumnDataUntouched();
         rejectsUnexpectedListMembers();
@@ -61,6 +63,39 @@ public final class GridTileDataAdapterHostTest {
         GridTileData wide = find(result, "BrightBarWithTile");
         require(wide.spanX == 6 && wide.spanWidth == 2,
                 "valid already-expanded saved coordinates should be preserved");
+    }
+
+    private static void preservesValidFiveColumnCoordinatesWithoutRescaling() throws Exception {
+        List<GridTileData> source = Arrays.asList(
+                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "ordinary", 1, 2, 2, 1),
+                tile("BrightBarWithTile", "bright", 4, 2, 1, 2));
+        List<?> result = adapter().normalize(source, 5, 5, true, 4);
+        require(result == source,
+                "valid five-column saved geometry must remain byte-for-byte unchanged");
+    }
+
+    private static void repairsInvalidFiveColumnCoordinatesWithoutDroppingTiles() throws Exception {
+        List<GridTileData> source = Arrays.asList(
+                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "outside", 5, 2, 1, 1),
+                tile("QuickTile", "colliding", 4, 2, 1, 1));
+        List<?> result = adapter().normalize(source, 5, 5, true, 4);
+        require(result.size() == source.size(),
+                "same-width correction must conserve every item");
+        Set<Long> occupied = new HashSet<>();
+        for (Object value : result) {
+            GridTileData tile = (GridTileData) value;
+            require(tile.spanX + tile.spanWidth <= 5,
+                    "same-width correction must move a tile back inside five columns");
+            for (int x = tile.spanX; x < tile.spanX + tile.spanWidth; x++) {
+                for (int y = tile.spanY; y < tile.spanY + tile.spanHeight; y++) {
+                    long cell = ((long) x << 32) | (y & 0xffffffffL);
+                    require(occupied.add(cell),
+                            "same-width correction must repair overlapping cells");
+                }
+            }
+        }
     }
 
     private static void resolvesCollisionsWithoutDroppingTiles() throws Exception {
