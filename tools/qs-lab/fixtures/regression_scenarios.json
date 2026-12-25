@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "fixtureType": "synthetic regression data constrained by observed contracts",
+  "note": "Tile IDs and coordinates below are synthetic stress cases. They are not copied from personal logs or claimed as the user's live tile list.",
+  "sourceCoordinateWidth": 4,
+  "targetWidths": [4, 5, 6, 7, 8],
+  "selected": [
+    {"id":"wifi","kind":"ordinary","x":0,"y":0,"width":2,"height":1},
+    {"id":"bluetooth","kind":"ordinary","x":2,"y":0,"width":2,"height":1},
+    {"id":"airplane","kind":"ordinary","x":0,"y":1,"width":1,"height":1},
+    {"id":"mobile-data","kind":"preprocessed","x":1,"y":1,"width":1,"height":1},
+    {"id":"brightness-bar","kind":"preprocessed","x":2,"y":1,"width":2,"height":1},
+    {"id":"quick-tile-box","kind":"quick-tile-box","x":0,"y":2,"width":4,"height":1,"innerWidth":4},
+    {"id":"multi-sim-preferred","kind":"multi-sim","x":0,"y":3,"width":4,"height":1}
+  ],
+  "available": [
+    {"id":"hotspot","kind":"ordinary"},
+    {"id":"screen-record","kind":"ordinary"}
+  ],
+  "dynamicPositions": {
+    "MULTISIM_PREFERRED_BAR": {"tileId":"multi-sim-preferred","position":2}
+  },
+  "cases": [
+    "column_5_to_8_tiles_remain_addressable",
+    "resize_constraints_and_validator_use_same_width",
+    "multi_sim_affordance_is_not_confused_with_default_span",
+    "available_tiles_add_remove_round_trip",
+    "dynamic_position_state_survives_panel_item_updates",
+    "quick_tile_box_outer_span_does_not_rewrite_inner_grid",
+    "save_reload_preserves_ids_and_geometry",
+    "landscape_path_is_untouched",
+    "four_column_store_with_eight_column_renderer_is_detected"
+  ]
+}

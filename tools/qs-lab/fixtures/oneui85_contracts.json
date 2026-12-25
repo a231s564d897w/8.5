@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "profile": {
+    "ui": "One UI 8.5",
+    "androidApi": 36,
+    "process": "com.android.systemui",
+    "orientationScope": "portrait only",
+    "columns": {"minimum": 4, "default": 4, "maximum": 8}
+  },
+  "contracts": {
+    "renderer": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.base.spannablegrid.SpannableGridKt",
+      "method": "SpannableGrid-I6XV8Ug",
+      "columnArgument": 5,
+      "rowArgument": 6
+    },
+    "editFocus": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.base.spannablegrid.GridCellFocusState",
+      "constructor": "<init>(int,int)",
+      "columnArgument": 0
+    },
+    "sceneViewModel": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickSettingSceneViewModel",
+      "delegates": {
+        "$$delegate_1": "GridStoreImpl",
+        "$$delegate_2": "PanelItemStoreImpl"
+      }
+    },
+    "gridStore": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.GridStoreImpl",
+      "currentGridSize": "_currentGridSize",
+      "panelItemStore": "panelItemStore",
+      "boundsMethod": "checkInBound(IntRect,String)"
+    },
+    "gridSizePublisher": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickSettingTileGridKt$$ExternalSyntheticLambda4",
+      "method": "invoke(Object)",
+      "sceneViewModelField": "f$0"
+    },
+    "reorder": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.ReorderViewModelImpl",
+      "method": "reorderTiles(ReorderReason,int,int,List,RectTile,IntRect,IntRect)",
+      "static": true,
+      "returnType": "Map"
+    },
+    "panelItems": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.PanelItemStoreImpl",
+      "selectedItemsField": "_qsPanelItems",
+      "flowShape": "StateFlowImpl -> MutableStateFlow<List<QSPanelItem>>",
+      "updateMethod": "updateQsPanelItems(List)"
+    },
+    "addTile": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickPanelViewModelImpl",
+      "fields": ["gridStore", "panelItemStore"],
+      "methodPrefix": "commitAddTile"
+    },
+    "editCommits": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickSettingSceneViewModel",
+      "methods": ["commitDrop-YkQ65w8", "commitDropOnItem", "commitResizeTiles"]
+    },
+    "persistence": {
+      "saveMethod": "SaveEventCoordinatorImpl.saveTiles(ScreenType,List<QSPanelItem>,ContinuationImpl)",
+      "dataStoreWriter": "PreferenceDataSourceImpl$syncWithDataStore$3.emit(Pair,Continuation)",
+      "persistedLayoutType": "GridTileData",
+      "orientationKey": "PORTRAIT"
+    },
+    "resize": {
+      "constraintsClass": "com.android.systemui.samsung.quicksetting.domain.model.SpanSizeConstraints",
+      "constraintsFields": ["min", "max"],
+      "constraintsConstructor": "<init>(long,long,DefaultConstructorMarker)",
+      "baseMethod": "GridTileItem.resizeConstraints(int)",
+      "validator": "validateTileSpanSize-2NWLvuI(int,long,long,long)",
+      "overrides": ["BarWithTile", "MediaPlayer", "MultiSimPreferredBar"]
+    },
+    "multiSim": {
+      "class": "com.android.systemui.samsung.quicksetting.domain.model.items.MultiSimPreferredBar",
+      "defaultSpanField": "defaultSpanSize",
+      "defaultSpanGetterPrefix": "getDefaultSpanSize-",
+      "dynamicPositionStatusKey": "MULTISIM_PREFERRED_BAR",
+      "resizeEnabledDeclaration": "not established in the public matrix; resolver must inspect interfaces as well as class hierarchy"
+    }
+  },
+  "observations": {
+    "source": "December 14, 2026 Vector log review recorded in project history",
+    "preprocessorOutputs": {
+      "QuickTileBox": {"spanWidth": 4, "classification": "special outer panel item"},
+      "BrightBarWithTile": {"spanWidth": 5, "classification": "preprocessed panel item"},
+      "MobileData": {"spanWidth": 5, "classification": "preprocessed panel item"},
+      "MultiSIMPreferred": {"spanWidth": 4, "classification": "special panel item"}
+    },
+    "dynamicPositionStatusListContains": ["MULTISIM_PREFERRED_BAR"],
+    "interpretationConstraints": [
+      "Preprocessor output, selected panel items, persisted GridTileData, available tiles, and dynamic positions are distinct collections.",
+      "Do not infer tile loss or orientation restoration from collection counts alone.",
+      "A synthetic test tile identity is not an observed real tile identity.",
+      "QuickTileBox outer span and its inner button grid are separate geometry concerns."
+    ]
+  },
+  "evidenceLabels": {
+    "dexContracts": "verified in supplied target SystemUI DEX research",
+    "preprocessorOutputs": "observed in Vector runtime logs",
+    "interfaceDeclaration": "unverified; keep recursive-interface lookup as a regression requirement, not a hardcoded class fact",
+    "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed"
+  }
+}
