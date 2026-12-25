@@ -115,3 +115,13 @@ Before relying on this file, compare its latest edit commit with the current bra
 - Confirmed the documentation images alone occupy approximately 11.36 MiB in the upstream tree.
 - Tests: source tree and key entry/settings/manifest/build files inspected; no code deleted, no Gradle build, and no device test.
 - Next action: build a dependency/reference map, then implement the host-side QS contract and geometry tests before writing new One UI 8.5 hooks.
+
+
+### 2026-12-26 — Dependency audit and first QS Lab execution
+- Reviewed upstream Java class references and imports. Confirmed the dual-shade, notification-card, blur, two-column, picker, landscape, scaling, and tablet GridStore helpers form the unrelated tablet feature cluster.
+- Added `tools/qs-lab/SOURCE_AUDIT.md` to the `rework` branch with KEEP/REWRITE/REMOVE candidates and cautions around Samsung's `GridStoreImpl`, native editing, DataStore, QuickTileBox, and Multi-SIM.
+- Built a local host-side contract model from the target DEX matrix and the December 14 Vector observations. Synthetic IDs/coordinates are clearly labeled; no private log text or physical screen dimensions are included.
+- Test results: 24 Python model/contract tests passed; 3 Java recursive reflection lookup assertions passed; Python `compileall` passed.
+- Limitations: the test model is not yet wired to production hooks; no Gradle build, CI run, LSPosed runtime, or device test.
+- Next action: integrate the QS Lab tests and CI gate into `rework`, then begin removing the upstream tablet-only source cluster.
+
