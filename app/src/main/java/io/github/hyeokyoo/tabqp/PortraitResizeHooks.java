@@ -136,9 +136,7 @@ final class PortraitResizeHooks {
                             // model was actually capped at four or wider. Smaller tile-specific
                             // maxima (for example one- and two-column bars) remain untouched.
                             int maxWidth = originalMaxWidth >= GridColumns.MIN
-                                    ? Math.min(columns, originalMaxWidth == GridColumns.MIN
-                                            ? columns : originalMaxWidth)
-                                    : Math.min(originalMaxWidth, columns);
+                                    ? columns : Math.min(originalMaxWidth, columns);
 
                             if (isMultiSim(param.thisObject) && originalMaxWidth >= MULTI_SIM_MIN_WIDTH) {
                                 minWidth = Math.min(MULTI_SIM_MIN_WIDTH, maxWidth);
