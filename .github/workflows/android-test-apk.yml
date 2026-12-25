@@ -1,0 +1,195 @@
+name: LSPosed Test APK
+
+run-name: Test APK ${{ github.ref_name }} @ ${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - rework
+    paths:
+      - '.github/workflows/android-test-apk.yml'
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'tools/qs-lab/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qs-test-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-apk:
+    name: Test, build, sign and inspect APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out rework
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android 36 SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Run focused host regression checks
+        run: |
+          chmod +x tools/qs-lab/run-tests.sh
+          tools/qs-lab/run-tests.sh
+          python3 -m compileall -q tools/qs-lab
+
+      - name: Build release variant and Android unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease
+
+      - name: Sign with the existing fixed test certificate
+        id: package
+        shell: bash
+        env:
+          SIGNING_SOURCE_COMMIT: 3a2c1ddc1a0996a15153ffb61e315faf9c84dfb2
+          EXPECTED_KEY_BLOB: 586c1bd5cf96f9358f36b37ea98fef93f4d0a8e3
+          EXPECTED_CERT_BLOB: e242d83e2bf72169ab0abd5280d4d455caef71eb
+          EXPECTED_CERT_SHA256: a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc
+        run: |
+          set -Eeuo pipefail
+
+          APK_DIR="app/build/outputs/apk/release"
+          APK_UNSIGNED="$APK_DIR/app-release-unsigned.apk"
+          APK_SIGNED="$APK_DIR/app-release.apk"
+          test -s "$APK_UNSIGNED"
+
+          # Reuse the exact public AOSP development test key used by the prior
+          # branch's test APKs. Pin its source commit and Git blob IDs.
+          git fetch --no-tags origin "$SIGNING_SOURCE_COMMIT"
+          KEY_PATH="ci/signing/aosp-testkey.pk8"
+          CERT_PATH="ci/signing/aosp-testkey.x509.pem"
+          [[ "$(git rev-parse "$SIGNING_SOURCE_COMMIT:$KEY_PATH")" == "$EXPECTED_KEY_BLOB" ]]
+          [[ "$(git rev-parse "$SIGNING_SOURCE_COMMIT:$CERT_PATH")" == "$EXPECTED_CERT_BLOB" ]]
+
+          mkdir -p "$RUNNER_TEMP/qs-signing"
+          git show "$SIGNING_SOURCE_COMMIT:$KEY_PATH" > "$RUNNER_TEMP/qs-signing/testkey.pk8"
+          git show "$SIGNING_SOURCE_COMMIT:$CERT_PATH" > "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+          chmod 600 "$RUNNER_TEMP/qs-signing/testkey.pk8"
+          chmod 644 "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --key "$RUNNER_TEMP/qs-signing/testkey.pk8" \
+            --cert "$RUNNER_TEMP/qs-signing/testkey.x509.pem" \
+            --out "$APK_SIGNED" \
+            "$APK_UNSIGNED"
+          test -s "$APK_SIGNED"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK_SIGNED" > "$RUNNER_TEMP/apksigner-verify.txt"
+          ACTUAL_CERT_SHA="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+            "$RUNNER_TEMP/apksigner-verify.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$ACTUAL_CERT_SHA" == "$EXPECTED_CERT_SHA256" ]]
+
+          APKANALYZER="$(command -v apkanalyzer || true)"
+          if [[ -z "$APKANALYZER" ]]; then
+            APKANALYZER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer -print -quit)"
+          fi
+          [[ -n "$APKANALYZER" && -x "$APKANALYZER" ]]
+
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK_SIGNED")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK_SIGNED")"
+          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK_SIGNED")"
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK_SIGNED")"
+          DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$APK_SIGNED" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+
+          [[ "$APP_ID" == "io.github.hyeokyoo.tabqp" ]]
+          [[ "$VERSION_CODE" == "20" ]]
+          [[ "$VERSION_NAME" == "0.6.0-rework" ]]
+          [[ "$MIN_SDK" == "34" ]]
+          [[ "$DEBUGGABLE" == "false" ]]
+
+          "$APKANALYZER" manifest print "$APK_SIGNED" > "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedmodule"' "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedminversion"' "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedsharedprefs"' "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'com.android.systemui' "$RUNNER_TEMP/manifest.xml"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/manifest.xml"; then
+            echo "::error::Unexpected INTERNET permission in module manifest"
+            exit 1
+          fi
+          if grep -Fq '<uses-permission' "$RUNNER_TEMP/manifest.xml"; then
+            echo "::error::Unexpected Android permission in module manifest"
+            exit 1
+          fi
+
+          XPOSED_ENTRY="$(unzip -p "$APK_SIGNED" assets/xposed_init | tr -d '\r\n')"
+          [[ "$XPOSED_ENTRY" == "io.github.hyeokyoo.tabqp.MainHook" ]]
+
+          "$APKANALYZER" dex packages --defined-only "$APK_SIGNED" > "$RUNNER_TEMP/dex-packages.txt"
+          for required_class in MainHook GridColumns GridLayout QSPanelItemAdapter SettingsActivity; do
+            if ! grep -Fq "$required_class" "$RUNNER_TEMP/dex-packages.txt"; then
+              echo "::error::Required module class is missing from APK: $required_class"
+              exit 1
+            fi
+          done
+
+          sha256sum "$APK_SIGNED" > "$APK_SIGNED.sha256"
+          cat > "$APK_DIR/BUILD-INFO.txt" <<EOF
+          Branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA}
+          Application ID: $APP_ID
+          Version: $VERSION_NAME ($VERSION_CODE)
+          Minimum SDK: $MIN_SDK
+          Xposed entry: $XPOSED_ENTRY
+          Xposed scope: com.android.systemui
+          Signing: fixed public AOSP development test certificate
+          Certificate SHA-256: $ACTUAL_CERT_SHA
+          APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
+
+          IMPORTANT:
+          This artifact verifies APK packaging, signature, metadata, and Xposed entry point.
+          The current rework MainHook does not yet install the Quick Settings behavior hooks.
+          It is not a fix for resize, columns 5-8, or the available-tiles Add/Remove page.
+          EOF
+
+          {
+            echo "## LSPosed test APK"
+            echo
+            echo "- Application ID: $APP_ID"
+            echo "- Version: $VERSION_NAME ($VERSION_CODE)"
+            echo "- Minimum SDK: $MIN_SDK"
+            echo "- Xposed entry point: $XPOSED_ENTRY"
+            echo "- Xposed scope: com.android.systemui"
+            echo "- Signature: verified with the fixed AOSP development test certificate"
+            echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
+            echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
+            echo "- Functional status: packaging test only; no Quick Settings behavior hooks are installed yet"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed APK and build details
+        uses: actions/upload-artifact@v4
+        with:
+          name: qs-grid-rework-test-${{ github.sha }}
+          path: |
+            ${{ steps.package.outputs.apk }}
+            ${{ steps.package.outputs.apk }}.sha256
+            app/build/outputs/apk/release/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
