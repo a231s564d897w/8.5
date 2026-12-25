@@ -174,12 +174,13 @@ jobs:
           APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
 
           IMPORTANT:
-          This artifact includes portrait Quick Settings renderer, edit-focus, GridStore,
-          reorder, selected-panel geometry, native edit lifecycle, Add/Remove bounds,
-          resize-constraint, drag-validator, and Multi-SIM span hooks.
+          This artifact includes portrait Quick Settings renderer/edit-focus hooks, GridStore
+          StateFlow updateState width correction, selected-width load/restore filtering,
+          Add empty-space placement width, native Add/Remove bounds, resize constraints,
+          drag validation, Multi-SIM interface predicate, and tile-eviction diagnostics.
+          Available Tiles has a separately scoped TileContent/SpannableGrid path with portrait
+          and non-LANDSCAPE guards. QuickTileBox keeps its separate internal grid renderer.
           Samsung continues to own the native editor, Add/Remove transactions, and DataStore.
-          The available-page view shares the hooked SpannableGrid when that method is used;
-          a separate available-page renderer/state path has not yet been independently mapped.
           Target-device behavior is not verified by this build and requires user-side testing.
           EOF
 
@@ -194,7 +195,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: behavior hooks included; device verification pending; available-page renderer path still requires runtime confirmation"
+            echo "- Functional status: mapped portrait and Available Tiles paths included; device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
