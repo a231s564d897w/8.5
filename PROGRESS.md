@@ -5,13 +5,12 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Current branch HEAD before this documentation update:** `530edce8bccac7daa03782635679982d4f314319`
-- **Latest code tree:** `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`
-- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation verified; Phase 4 — Shared production geometry engine implemented.
-- **Completed:** Added pure-Java `GridLayout` to production source. It is shared by host tests and Android JUnit tests. It normalizes portrait 4–8 column layout, reserves entries already using expanded coordinates, resolves collisions without dropping entries, retains payload/identity, and expands only the QuickTileBox outer item while leaving its payload untouched. Landscape is returned unchanged.
-- **Tests:** Local QS Lab passed 29 Python tests and 17 Java assertions (3 reflection, 6 column bounds, 8 geometry groups). GitHub Actions run `51841755197` passed both host and Gradle jobs for commit `8f76e8f07883834104e8c2c541cd0f885b8c70f1`; current `rework` tree is the same tree SHA `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`.
-- **Verification boundary:** The geometry engine is production code but is not yet called by MainHook or Samsung reflection adapters. No renderer/GridStore/edit/resize/available-page/persistence hook is active. No LSPosed or device test.
-- **Next action:** Implement the small Samsung QS adapter to extract verified QSPanelItem span fields, call GridLayout, and rebuild items through the verified Kotlin `copy$default` signature. Then test the adapter contract before enabling renderer/focus/store hooks.
+- **Current HEAD:** `fa13ee98efe5fb8105628a251b35bcc869afb8b6`
+- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal foundation passed Gradle; Phase 4 — Shared geometry and QSPanelItem adapter build-verified.
+- **Completed:** Added production `QSPanelItemAdapter` to translate mapped panel wrapper geometry into `GridLayout` and rebuild only changed items through the Kotlin mangled `copy-…$default` bridge. Added fake panel-item/QuickTileBox fixtures, host tests, and Android JUnit tests. Fixed QuickTileBox outer-span normalization even when source and target coordinate widths already match.
+- **Tests:** Local runner passed 29 Python tests; Java host results: 3 reflection assertions, 6 column assertions, 9 geometry test groups, and 7 adapter test groups. `compileall` passed. GitHub Actions run `51842762148` passed both QS Lab and Android Gradle jobs, including `clean testDebugUnitTest assembleDebug`.
+- **Verification boundary:** These tests validate production geometry/adapter code against synthetic wrapper fixtures and mapped signatures. They do not prove the target APK’s reflection lookup at runtime. MainHook still does not install grid/resize hooks. Available-tiles page, native add flow, DataStore lifecycle, Multi-SIM interface declaration, and device behavior remain unverified in this clean branch.
+- **Next action:** Build isolated SystemUI hook adapters for the verified renderer, edit-focus, live GridStore, and selected-panel update paths. Do not enable a hook unless its DEX signature and call timing are mapped; leave available-page adaptation separate until its renderer/coordinate contracts are established.
 
 ## Current State
 
@@ -179,4 +178,15 @@ Before relying on this file, compare its latest edit commit with the current bra
 - GitHub Actions run `51841755197` passed host and Android Gradle jobs for an identical tree. Current branch commit `530edce8bccac7daa03782635679982d4f314319` points to the same source tree SHA `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`.
 - No Samsung hook adapter or device integration has been implemented yet.
 - Next action: add a narrowly scoped adapter for QSPanelItem extraction/copy, then connect rendering, edit-focus, and GridStore geometry using verified DEX contracts.
+
+
+
+### 2026-12-26 — QSPanelItem adapter and CI verified
+- Added production `QSPanelItemAdapter.java`, which reads the mapped QSPanelItem fields (`spanWidth`, `spanHeight`, `spanOffset`, `gridTileItem`), identifies the QuickTileBox wrapper by its mapped class name, calls shared GridLayout normalization, and rebuilds only changed wrappers via the Kotlin mangled `copy-…$default` bridge.
+- Added a guard for the case where the coordinate width already equals the selected width but the QuickTileBox outer span remains stock width.
+- Added test-only QSPanelItem and QuickTileBox stand-ins; host and Android JUnit tests cover data copying, preservation of non-geometry fields and wrapped model identity, collision handling, identity retention, and mangled method lookup.
+- Local tests: 29 Python tests; Java host test groups passed (MethodResolver 3 assertions, GridColumns 6 assertions, GridLayout 9 groups, QSPanelItemAdapter 7 groups); `compileall` passed.
+- GitHub Actions run `51842762148` passed both QS Lab and Gradle jobs. Android task: `clean testDebugUnitTest assembleDebug`.
+- The adapter has not yet been wired into MainHook/SystemUI. No device test. Available-tiles page and persisted data-path integration remain separate pending work.
+- Next action: implement thin, independently-failing Samsung hooks for the verified renderer, edit focus, GridStore publisher/bounds, and selected panel update. Preserve the native store/editor and do not claim add-controls is fixed until its own page is mapped and tested.
 
