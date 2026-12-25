@@ -123,6 +123,10 @@ final class PortraitQuickSettingsHooks {
                     if (!isPortrait()) return;
 
                     int columns = Prefs.portraitColumns();
+                    if (!availableRendererLogged && isAvailablePageCall()) {
+                        availableRendererLogged = true;
+                        Util.log("available-tile page uses the mapped SpannableGrid renderer path");
+                    }
                     if (columns < GridColumns.MIN || columns > GridColumns.MAX
                             || !(param.args[5] instanceof Integer)
                             || ((Integer) param.args[5]) == columns) {
@@ -133,11 +137,6 @@ final class PortraitQuickSettingsHooks {
                     if (!rendererLogged) {
                         rendererLogged = true;
                         Util.log("SpannableGrid renderer now receives selected portrait width " + columns);
-                    }
-
-                    if (!availableRendererLogged && isAvailablePageCall()) {
-                        availableRendererLogged = true;
-                        Util.log("available-tile page uses the mapped SpannableGrid renderer path");
                     }
                 }
             });
