@@ -1,5 +1,6 @@
 package io.github.hyeokyoo.tabqp;
 
+import com.android.systemui.samsung.quicksetting.domain.model.items.MultiSimPreferredBar;
 import com.android.systemui.samsung.quicksetting.domain.model.items.QuickTileBox;
 
 import org.junit.Test;
@@ -40,6 +41,14 @@ public final class QSPanelItemAdapterTest {
                 Arrays.asList(box), 4, 8, true).get(0);
         assertEquals(8, result.spanWidth);
         assertSame(inner, result.gridTileItem);
+    }
+
+    @Test
+    public void restoresDynamicMultiSimSpanFromItsIndependentSidecarWidth() throws Exception {
+        FakeQSPanelItem multiSim = item("Multi-SIM", 4, 1, 0, new MultiSimPreferredBar());
+        FakeQSPanelItem restored = (FakeQSPanelItem) adapter()
+                .normalize(Arrays.asList(multiSim), 4, 6, true, 3).get(0);
+        assertEquals(3, restored.spanWidth);
     }
 
     @Test
