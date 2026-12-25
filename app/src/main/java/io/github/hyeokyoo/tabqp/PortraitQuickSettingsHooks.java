@@ -47,6 +47,7 @@ final class PortraitQuickSettingsHooks {
     private static final String SAVE_COORDINATOR = Stock.QS + "ui.panel.SaveEventCoordinatorImpl";
     private static final String LOAD_EVENT_COORDINATOR = Stock.QS + "ui.panel.LoadEventCoordinatorImpl";
     private static final String AVAILABLE_GRID_TILES = Stock.QS + "ui.available.AvailableGridTilesKt";
+    private static final String TILE_PACKING = Stock.QS + "ui.base.reorder.TilePackingKt";
     private static final String DATA_STORE_EMITTER =
             Stock.QS + "data.datasource.PreferenceDataSourceImpl$syncWithDataStore$3";
     private static final String GRID_TILE_DATA = Stock.QS + "domain.model.GridTileData";
@@ -73,6 +74,7 @@ final class PortraitQuickSettingsHooks {
     private static final ThreadLocal<Integer> GRID_TRANSACTION_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Integer> GRID_RENDER_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<Integer> AVAILABLE_GRID_RENDER_DEPTH = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> ADD_PLACEMENT_DEPTH = new ThreadLocal<>();
     private static final ThreadLocal<List<?>> LOAD_EVENT_ITEMS = new ThreadLocal<>();
 
     private static volatile Object selectedPanelStore;
@@ -102,6 +104,7 @@ final class PortraitQuickSettingsHooks {
     private static volatile boolean focusLogged;
     private static volatile boolean reorderLogged;
     private static volatile boolean addLogged;
+    private static volatile boolean addPlacementLogged;
 
     static void install(ClassLoader loader) {
         if (!INSTALLED.compareAndSet(false, true)) return;
@@ -118,6 +121,7 @@ final class PortraitQuickSettingsHooks {
         installStep("native reorder width", () -> hookReorder(loader));
         installStep("selected panel geometry", () -> hookPanelStore(loader));
         installStep("native edit lifecycle", () -> hookEditMode(loader));
+        installStep("native Add placement width", () -> hookAddPlacementWidth(loader));
         installStep("available-page Add/Remove bounds", () -> hookAddRemoveTransactions(loader));
         installStep("native drop/resize transaction markers", () -> hookSceneTransactions(loader));
         installStep("native drop containment", () -> hookDropContainment(loader));
@@ -1061,6 +1065,77 @@ final class PortraitQuickSettingsHooks {
         runtimeColumns = selected;
         Util.log("native edit snapshot prepared with " + selected
                 + " columns; Samsung remains editor owner");
+    }
+
+    private static void hookAddPlacementWidth(ClassLoader loader) throws Exception {
+        Class<?> scene = XposedHelpers.findClass(SCENE_VM, loader);
+        int sceneCount = 0;
+        for (Method method : scene.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!method.getName().startsWith("canPlaceTopLeft") || p.length != 1
+                    || !"com.android.systemui.samsung.quicksetting.domain.model.Spannable".equals(
+                            p[0].getName())
+                    || method.getReturnType() != long.class) continue;
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
+                    captureSceneStores(param.thisObject, loader);
+                    if (!isPortraitPanelScreen()) return;
+                    Integer current = ADD_PLACEMENT_DEPTH.get();
+                    int depth = current == null ? 0 : current;
+                    param.setObjectExtra("tabqp_add_placement_depth", depth);
+                    ADD_PLACEMENT_DEPTH.set(depth + 1);
+                }
+
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    Object previous = param.getObjectExtra("tabqp_add_placement_depth");
+                    if (!(previous instanceof Integer)) return;
+                    int depth = (Integer) previous;
+                    if (depth <= 0) ADD_PLACEMENT_DEPTH.remove();
+                    else ADD_PLACEMENT_DEPTH.set(depth);
+                }
+            });
+            sceneCount++;
+        }
+
+        Class<?> packing = XposedHelpers.findClass(TILE_PACKING, loader);
+        int packingCount = 0;
+        for (Method method : packing.getDeclaredMethods()) {
+            Class<?>[] p = method.getParameterTypes();
+            if (!"buildPreciseEmptySpaces$default".equals(method.getName())
+                    || p.length != 2 || p[0] != int.class || p[1] != List.class
+                    || method.getReturnType() != List.class) continue;
+
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    Integer depth = ADD_PLACEMENT_DEPTH.get();
+                    if (depth == null || depth <= 0 || !isPortraitPanelScreen()) return;
+                    int selected = Prefs.portraitColumns();
+                    if (selected < GridColumns.MIN || selected > GridColumns.MAX
+                            || !(param.args[0] instanceof Integer)
+                            || ((Integer) param.args[0]) == selected) return;
+                    int stockColumns = (Integer) param.args[0];
+                    param.args[0] = selected;
+                    if (!addPlacementLogged) {
+                        addPlacementLogged = true;
+                        Util.log("native Add canPlaceTopLeft now packs empty spaces using "
+                                + selected + " portrait columns (stock width=" + stockColumns + ")");
+                    }
+                }
+            });
+            packingCount++;
+        }
+
+        if (sceneCount == 0) throw new NoSuchMethodException(
+                "QuickSettingSceneViewModel.canPlaceTopLeft(Spannable)");
+        if (packingCount == 0) throw new NoSuchMethodException(
+                "TilePackingKt.buildPreciseEmptySpaces$default(int,List)");
+        Util.log("native Add placement width hooks installed: scene=" + sceneCount
+                + ", TilePacking=" + packingCount + "; scoped to canPlaceTopLeft only");
     }
 
     private static void hookAddRemoveTransactions(ClassLoader loader) throws Exception {
