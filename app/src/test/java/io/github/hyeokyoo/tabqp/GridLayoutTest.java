@@ -48,6 +48,13 @@ public final class GridLayoutTest {
     }
 
     @Test
+    public void fixesQuickTileBoxOuterSpanEvenWhenSourceWidthAlreadyMatches() {
+        GridLayout.Tile box = new GridLayout.Tile(new Object(), "tilebox", 0, 2, 4, 1, true);
+        GridLayout.Tile result = GridLayout.normalize(Arrays.asList(box), 8, 8, true).get(0);
+        assertEquals(8, result.width);
+    }
+
+    @Test
     public void collisionReflowPreservesEveryIdentityAndProducesValidGeometry() {
         List<GridLayout.Tile> source = Arrays.asList(
                 tile("a", 0, 0, 2, 1), tile("b", 1, 0, 2, 1), tile("c", 3, 0, 1, 1));

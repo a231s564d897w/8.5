@@ -41,9 +41,18 @@ final class GridLayout {
         requireColumns(sourceColumns);
         requireColumns(targetColumns);
         if (source == null) throw new IllegalArgumentException("source list is null");
-        if (!portrait || sourceColumns == targetColumns || source.isEmpty()) {
-            return new ArrayList<>(source);
+        if (!portrait || source.isEmpty()) return new ArrayList<>(source);
+
+        boolean needsNormalization = sourceColumns != targetColumns;
+        if (!needsNormalization) {
+            for (Tile tile : source) {
+                if (tile != null && tile.fullWidth && tile.width != targetColumns) {
+                    needsNormalization = true;
+                    break;
+                }
+            }
         }
+        if (!needsNormalization) return new ArrayList<>(source);
 
         Set<Object> identities = new HashSet<>();
         List<IndexedTile> ordered = new ArrayList<>(source.size());
@@ -81,7 +90,8 @@ final class GridLayout {
             int preferredX = indexed.alreadyExpanded
                     ? tile.x : scalePositive(tile.x, sourceColumns, targetColumns);
             preferredX = Math.max(0, Math.min(targetColumns - width, preferredX));
-            int[] position = occupancy.nearestFree(preferredX, tile.y, width, tile.height);
+            int preferredY = Math.max(0, tile.y);
+            int[] position = occupancy.nearestFree(preferredX, preferredY, width, tile.height);
             occupancy.place(position[0], position[1], width, tile.height);
             result[indexed.index] = tile.at(position[0], position[1], width);
         }
