@@ -574,11 +574,16 @@ final class PortraitQuickSettingsHooks {
             String method = frame.getMethodName();
 
             if (QUICK_PANEL_VM.equals(name)
-                    && (method.startsWith("commitAddTile") || method.startsWith("commitRemoveTile"))) {
+                    && (method.startsWith("commitAddTile")
+                    || method.startsWith("commitRemoveTile")
+                    || method.contains("canDropOnPanel"))) {
                 return true;
             }
             if (SCENE_VM.equals(name)
                     && (method.startsWith("commitDrop") || "commitResizeTiles".equals(method))) {
+                return true;
+            }
+            if (GRID_STORE.equals(name) && "checkInBound".equals(method)) {
                 return true;
             }
         }
