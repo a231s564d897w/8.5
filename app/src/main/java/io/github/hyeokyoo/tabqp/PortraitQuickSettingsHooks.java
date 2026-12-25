@@ -55,6 +55,7 @@ final class PortraitQuickSettingsHooks {
     private static final String MARKER_FILE = "tabqp_portrait_layout_columns_v3";
     private static final String SAVE_EXTRA = "tabqp_pending_portrait_save";
     private static final String POSTPROCESSOR_COLUMNS_EXTRA = "tabqp_postprocess_columns";
+    private static final String POSTPROCESSOR_SOURCE_COLUMNS_EXTRA = "tabqp_postprocess_source_columns";
     private static final long SAVE_TTL_MS = 120_000L;
     private static final int MAX_PENDING_SAVES = 16;
 
@@ -196,6 +197,19 @@ final class PortraitQuickSettingsHooks {
                         return;
                     }
 
+                    loadMarkerIfNeeded();
+                    if (!markerLoaded) {
+                        Util.log("TileLoadPostprocessor left stock repack enabled: saved source width is unavailable");
+                        return;
+                    }
+
+                    int sourceColumns = runtimeColumns;
+                    int targetColumns = Prefs.portraitColumns();
+                    if (sourceColumns < GridColumns.MIN || sourceColumns > GridColumns.MAX
+                            || targetColumns <= GridColumns.MIN || targetColumns > GridColumns.MAX) {
+                        return;
+                    }
+
                     List<?> dynamicInput = (List<?>) param.args[0];
                     List<?> updatedInput = (List<?>) param.args[1];
                     if (!adapter.supports(dynamicInput) || !adapter.supports(updatedInput)) {
@@ -203,9 +217,25 @@ final class PortraitQuickSettingsHooks {
                         return;
                     }
 
-                    param.setObjectExtra(POSTPROCESSOR_COLUMNS_EXTRA, Prefs.portraitColumns());
+                    // Preflight both lists before disabling Samsung's four-column repack.
+                    // If any item cannot be safely reconstructed/reflowed, leave the native path intact.
+                    int multiSimWidth = PortraitResizeHooks.readMultiSimSpanWidth(targetColumns);
+                    try {
+                        adapter.normalize(dynamicInput, sourceColumns, targetColumns, true, multiSimWidth);
+                        if (updatedInput != dynamicInput) {
+                            adapter.normalize(updatedInput, sourceColumns, targetColumns, true, multiSimWidth);
+                        }
+                    } catch (Throwable preflightFailure) {
+                        Util.log("TileLoadPostprocessor left stock repack enabled: reflow preflight failed: "
+                                + preflightFailure);
+                        return;
+                    }
+
+                    param.setObjectExtra(POSTPROCESSOR_COLUMNS_EXTRA, targetColumns);
+                    param.setObjectExtra(POSTPROCESSOR_SOURCE_COLUMNS_EXTRA, sourceColumns);
                     // One UI 8.5 hard-codes portrait post-load repacking to four columns.
-                    // The matching after-hook reflows both returned data lists to the selected width.
+                    // The matching after-hook reflows both returned data lists from the recorded
+                    // saved source width into the current selection, never assuming source=4.
                     param.args[2] = Boolean.FALSE;
                 }
 
@@ -222,13 +252,18 @@ final class PortraitQuickSettingsHooks {
 
                         List<?> dynamic = (List<?>) dynamicTiles.get(result);
                         List<?> updated = (List<?>) repackedTiles.get(result);
+                        Object sourceValue = param.getObjectExtra(POSTPROCESSOR_SOURCE_COLUMNS_EXTRA);
+                        if (!(sourceValue instanceof Integer)) {
+                            throw new IllegalStateException("recorded portrait source width is unavailable");
+                        }
+                        int sourceColumns = (Integer) sourceValue;
                         int columns = (Integer) columnsValue;
                         int multiSimWidth = PortraitResizeHooks.readMultiSimSpanWidth(columns);
 
                         List<?> dynamicFixed = adapter.normalize(
-                                dynamic, GridColumns.MIN, columns, true, multiSimWidth);
+                                dynamic, sourceColumns, columns, true, multiSimWidth);
                         List<?> updatedFixed = updated == dynamic ? dynamicFixed
-                                : adapter.normalize(updated, GridColumns.MIN, columns, true, multiSimWidth);
+                                : adapter.normalize(updated, sourceColumns, columns, true, multiSimWidth);
 
                         if (dynamicFixed != dynamic || updatedFixed != updated) {
                             Object rebuilt = outputConstructor.newInstance(dynamicFixed, updatedFixed);
