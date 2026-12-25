@@ -5,12 +5,13 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Latest reduced source commit verified:** `a02b610812a89b4629d092b432e64de7427dd0ad`
-- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation build-verified; Phase 4 — Shared production geometry starting.
-- **Completed:** Removed the upstream tablet feature cluster, artwork, localization, and Material preview/settings code. Replaced the settings screen with a native 4–8 portrait selector and explicit-confirmation SystemUI restart. Rewrote the main-process entry point and one-key shared preference bridge. Added production GridColumns and connected the QS Lab host runner to that source.
-- **Tests:** GitHub Actions run `51840971179` passed both jobs. Host QS/privacy tests passed; Gradle `clean testDebugUnitTest assembleDebug` passed on the reduced foundation. Local isolated lab passed 29 Python tests and 9 Java assertions.
-- **Verification boundary:** The settings app stores the column preference, but MainHook deliberately has no renderer/GridStore/resize/editor hooks yet. No LSPosed runtime or device test has been run. Do not install this foundation as a working QS release.
-- **Next action:** Implement a pure-Java production grid geometry engine and have the QS Lab execute those exact classes before adding SystemUI hook adapters.
+- **Current branch HEAD before this documentation update:** `530edce8bccac7daa03782635679982d4f314319`
+- **Latest code tree:** `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`
+- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation verified; Phase 4 — Shared production geometry engine implemented.
+- **Completed:** Added pure-Java `GridLayout` to production source. It is shared by host tests and Android JUnit tests. It normalizes portrait 4–8 column layout, reserves entries already using expanded coordinates, resolves collisions without dropping entries, retains payload/identity, and expands only the QuickTileBox outer item while leaving its payload untouched. Landscape is returned unchanged.
+- **Tests:** Local QS Lab passed 29 Python tests and 17 Java assertions (3 reflection, 6 column bounds, 8 geometry groups). GitHub Actions run `51841755197` passed both host and Gradle jobs for commit `8f76e8f07883834104e8c2c541cd0f885b8c70f1`; current `rework` tree is the same tree SHA `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`.
+- **Verification boundary:** The geometry engine is production code but is not yet called by MainHook or Samsung reflection adapters. No renderer/GridStore/edit/resize/available-page/persistence hook is active. No LSPosed or device test.
+- **Next action:** Implement the small Samsung QS adapter to extract verified QSPanelItem span fields, call GridLayout, and rebuild items through the verified Kotlin `copy$default` signature. Then test the adapter contract before enabling renderer/focus/store hooks.
 
 ## Current State
 
@@ -167,4 +168,15 @@ Before relying on this file, compare its latest edit commit with the current bra
 - Host-side tests compile the real production GridColumns class. The broader grid/editor model remains a contract simulator pending shared production geometry.
 - MainHook currently gates only the main SystemUI process and logs the configured preference; no portrait rendering, focus, GridStore, resize, available-tile, or persistence hook has been added yet.
 - Next action: implement pure-Java production geometry and test it directly through the lab.
+
+
+
+### 2026-12-26 — Shared production geometry engine
+- Added `GridLayout.java` to production source and reused that exact class in the host QS Lab runner and Android JUnit tests.
+- Engine preserves list order and identities, prioritizes already-expanded positions, scales legacy portrait coordinates using bounded integer arithmetic, resolves collisions without overlap, and treats QuickTileBox as an outer full-width item without mutating its inner payload.
+- Added bounded vertical coordinate/search limits to avoid extreme input causing unbounded row allocation or overflow.
+- Local tests: 29 Python tests, 3 MethodResolver assertions, 6 GridColumns assertions, and 8 GridLayout host test groups passed.
+- GitHub Actions run `51841755197` passed host and Android Gradle jobs for an identical tree. Current branch commit `530edce8bccac7daa03782635679982d4f314319` points to the same source tree SHA `b9829c8d44dcb67d438b14b1d816f63c78ee6c9c`.
+- No Samsung hook adapter or device integration has been implemented yet.
+- Next action: add a narrowly scoped adapter for QSPanelItem extraction/copy, then connect rendering, edit-focus, and GridStore geometry using verified DEX contracts.
 
