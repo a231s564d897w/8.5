@@ -1,0 +1,118 @@
+package io.github.hyeokyoo.tabqp;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+public final class GridLayoutHostTest {
+    public static void main(String[] args) {
+        preservesAllTilesAtEverySupportedWidth();
+        keepsExpandedItemsBeforeLegacyItems();
+        fillsQuickTileBoxOuterSpanWithoutTouchingItsPayload();
+        resolvesCollisionsWithoutOverlappingOrDroppingItems();
+        leavesLandscapeUnchanged();
+        rejectsDuplicateIdentityAndInvalidWidth();
+        rejectsUnsafeVerticalCoordinates();
+        clampsExtremeHorizontalCoordinatesWithoutOverflow();
+        System.out.println("GridLayoutHostTest: 8 test groups passed");
+    }
+
+    private static void preservesAllTilesAtEverySupportedWidth() {
+        List<GridLayout.Tile> source = Arrays.asList(
+                tile("wifi", 0, 0, 2, 1, false),
+                tile("bluetooth", 2, 0, 2, 1, false),
+                tile("airplane", 0, 1, 1, 1, false),
+                tile("bar", 2, 1, 2, 1, false));
+        for (int columns = 4; columns <= 8; columns++) {
+            List<GridLayout.Tile> result = GridLayout.normalize(source, 4, columns, true);
+            require(ids(result).equals(ids(source)), "normalization must keep list identity/order");
+            GridLayout.validateNoOverlap(result, columns);
+        }
+    }
+
+    private static void keepsExpandedItemsBeforeLegacyItems() {
+        List<GridLayout.Tile> source = Arrays.asList(
+                tile("legacy", 1, 0, 1, 1, false),
+                tile("expanded", 6, 0, 2, 1, false));
+        List<GridLayout.Tile> result = GridLayout.normalize(source, 4, 8, true);
+        Map<Object, GridLayout.Tile> byId = map(result);
+        require(byId.get("expanded").x == 6 && byId.get("expanded").width == 2,
+                "already-expanded placement should retain its coordinates");
+        GridLayout.validateNoOverlap(result, 8);
+    }
+
+    private static void fillsQuickTileBoxOuterSpanWithoutTouchingItsPayload() {
+        Object innerGridMarker = new Object();
+        GridLayout.Tile box = new GridLayout.Tile(innerGridMarker, "quick-tile-box",
+                0, 0, 4, 1, true);
+        GridLayout.Tile normalized = GridLayout.normalize(Arrays.asList(box), 4, 8, true).get(0);
+        require(normalized.width == 8, "QuickTileBox outer span must fill selected width");
+        require(normalized.payload == innerGridMarker, "inner tile grid payload must remain untouched");
+    }
+
+    private static void resolvesCollisionsWithoutOverlappingOrDroppingItems() {
+        List<GridLayout.Tile> source = Arrays.asList(
+                tile("a", 0, 0, 2, 1, false),
+                tile("b", 1, 0, 2, 1, false),
+                tile("c", 3, 0, 1, 1, false),
+                tile("d", 0, 1, 4, 1, false));
+        List<GridLayout.Tile> result = GridLayout.normalize(source, 4, 5, true);
+        require(ids(result).equals(ids(source)), "collision handling must conserve identities");
+        GridLayout.validateNoOverlap(result, 5);
+    }
+
+    private static void leavesLandscapeUnchanged() {
+        List<GridLayout.Tile> source = Arrays.asList(tile("wide", 0, 0, 4, 1, false));
+        List<GridLayout.Tile> result = GridLayout.normalize(source, 4, 8, false);
+        require(result.get(0).x == 0 && result.get(0).width == 4,
+                "landscape coordinate space must not be modified");
+    }
+
+    private static void rejectsDuplicateIdentityAndInvalidWidth() {
+        expectIllegalArgument(() -> GridLayout.normalize(Arrays.asList(
+                tile("dup", 0, 0, 1, 1, false), tile("dup", 1, 0, 1, 1, false)), 4, 8, true),
+                "duplicate identity should be rejected");
+        expectIllegalArgument(() -> GridLayout.normalize(Arrays.asList(
+                tile("ok", 0, 0, 1, 1, false)), 4, 9, true),
+                "unsupported width should be rejected");
+    }
+
+    private static void rejectsUnsafeVerticalCoordinates() {
+        expectIllegalArgument(() -> GridLayout.normalize(Arrays.asList(
+                tile("overflow-y", 0, Integer.MAX_VALUE - 1, 1, 4, false)), 4, 8, true),
+                "vertical coordinate overflow should be rejected");
+    }
+
+    private static void clampsExtremeHorizontalCoordinatesWithoutOverflow() {
+        GridLayout.Tile source = tile("extreme-x", Integer.MAX_VALUE, 0, 1, 1, false);
+        GridLayout.Tile result = GridLayout.normalize(Arrays.asList(source), 4, 8, true).get(0);
+        require(result.x == 7, "extreme source coordinate must clamp to final valid column");
+        GridLayout.validateNoOverlap(Arrays.asList(result), 8);
+    }
+
+    private static GridLayout.Tile tile(String id, int x, int y, int width, int height,
+                                        boolean fullWidth) {
+        return new GridLayout.Tile(id, id, x, y, width, height, fullWidth);
+    }
+
+    private static List<String> ids(List<GridLayout.Tile> tiles) {
+        return tiles.stream().map(tile -> String.valueOf(tile.identity)).collect(Collectors.toList());
+    }
+
+    private static Map<Object, GridLayout.Tile> map(List<GridLayout.Tile> tiles) {
+        return tiles.stream().collect(Collectors.toMap(tile -> tile.identity, Function.identity()));
+    }
+
+    private static void expectIllegalArgument(Runnable operation, String message) {
+        try {
+            operation.run();
+            throw new AssertionError(message);
+        } catch (IllegalArgumentException expected) { }
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
