@@ -2,19 +2,19 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
-## Latest Update — 2026-12-26 — Behavior hooks compile; signing download retry added
+## Latest Update — 2026-12-26 — Device retest reproduced failures; Multi-SIM packing correction staged
 
-- **Current source branch:** `rework`; behavior implementation is in commit `c0d5581a58080ecd705774496e5db546449e66fb`. `main` unchanged. A later docs-only checkpoint and a release-workflow retry correction are on `rework`.
-- **Direct GitHub implementation:** portrait grid/editor and resize hooks were committed on the staging branch, reviewed, and squash-merged by PR #1. No local source edits were transferred.
-- **Implemented behavior paths:** renderer width, edit focus, Compose GridStore publisher, bounds, reorder, selected-panel normalization, pre-edit state prep, native Add/Remove bounds, narrow drop containment and Samsung DataStore-success marker tracking. Resize constraints and validator are widened while preserving tile-specific caps; Multi-SIM interface/default span and sidecar persistence are covered. Samsung remains the editor/store/Add-Remove/DataStore owner.
-- **Latest Add-page refinement:** containment stack matcher includes native `QuickPanelViewModelImpl.canDropOnPanel` and `GridStoreImpl.checkInBound` in addition to commit/drop/resize frames.
-- **Host suite:** passed on the final source commit. 29 Python QS Lab tests passed, including geometry, identity, editor lifecycle, resize/Multi-SIM, columns 5–8 and simulated Add/Remove paths. Production Java host/JUnit coverage is also run by the same script/release test workflow.
-- **Android release build:** run `51853473661` compiled Java, completed `testReleaseUnitTest`, and completed `assembleRelease` successfully (`BUILD SUCCESSFUL`).
-- **APK packaging failure:** the same run failed only at pinned signing-key download because `raw.githubusercontent.com` returned HTTP 503. No certificate/hash mismatch occurred; signing and upload did not complete, so no APK artifact exists from that run.
-- **Workflow correction:** commit `0b0e2060a612be542abdbab4b18a3cb817c35ebb` adds six bounded retries (max 90 seconds) to each pinned key/certificate download. The final release workflow automatically reruns for this workflow-file change; the source behavior code is unchanged.
-- **Available-page limitation:** shared `SpannableGridKt` is widened, and the code logs if the available page calls it. Native Add pre-check/commit bounds and matching Remove paths are widened. A distinct available-page renderer/state store is not independently mapped. Treat Add/Remove as PARTIAL until the on-device marker and operation results confirm.
-- **Bug status:** resize IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 IMPLEMENTED / DEVICE TEST PENDING; available tiles/Add/Remove PARTIALLY INTEGRATED / DEVICE PATH CONFIRMATION PENDING. No issue is marked fixed without phone evidence.
-- **Exact next action:** verify the retry-enabled release run and its artifact. Do not ask for another install until a signed APK for this exact source revision has passed workflow verification.
+- **Tested APK confirmed:** the uploaded Vector capture shows the installed module package at version `0.7.0-qs-test`, versionCode `21`, matching the successful release workflow artifact from run `51853752878`. This is a device test of the current hook implementation, not a packaging-only log.
+- **Device result:** resize still lacks Multi-SIM visual/functionality; tile actions in columns beyond four still disappear/inconsistently persist; the Available Tiles page still renders/uses only the stock four-column area.
+- **Confirmed Multi-SIM packing bug:** the module's `readMultiSimSpanWidth()` returned the selected grid width when no committed custom-width sidecar existed. With five columns, the trace shows `MultiSIMPreferred=Grid(x:0,y:0,width:5,height:1)`, followed by `AirplaneMode=Grid(x:5,y:0,width:1,height:1)`. The second tile is placed at x=5, outside a five-column grid. Samsung's pre-hook persisted dynamic Multi-SIM model was 4 columns wide. This is a concrete module regression, not a guess.
+- **Correction on staging:** added pure-Java `MultiSimSpanPolicy`; absent/invalid sidecar now preserves Samsung's native 4-column Multi-SIM width for selected grids 4–8. A previously committed custom width is still restored proportionally. Added QS Lab host tests and Android unit tests. The correction has not been built or device-tested.
+- **Multi-SIM affordance remains unresolved:** the runtime hook registered an `isResizeEnabled` interface-default method, but the trace contains no invocation/enable log. The view logs `tileState=ADD`; standard resize constraints/validator installation therefore does not prove the Multi-SIM resize handle path is reached. Need map the exact Samsung model/composable/resize predicate.
+- **Available page remains a distinct path:** `AvailableGridTilesViewModel.showAvailableTiles()/loadAllTiles()/dismissAvailableTiles()` are visible in the trace. The common `SpannableGrid` hook reports the available page and receives the selected width, but its actual available-item view/model still uses only the stock four-column area. The current code has no dedicated `AvailableGridTilesViewModel` geometry/state integration.
+- **Remove path remains absent:** module log explicitly says `QuickPanelViewModelImpl.commitRemoveTile*` was not found; remove bounds are not hooked by that path. Find the actual remove entrypoint rather than assuming the Add method's signature.
+- **Persistence clarification:** a later `PORT2`/two-`QuickTile` save occurs in a separate `PanelPreferenceDataSource` transition and is followed by a different panel snapshot. It is not sufficient evidence by itself that DataStore arbitrarily discarded the other tile types. Do not add a generic save blocker based on that line alone.
+- **Current staging branch:** `qs-fixes-2-staging`; it contains only the Multi-SIM default-width correction/tests so far. No APK workflow run has been started from this branch. `rework` and `main` remain unchanged.
+- **Exact next dependency:** map private `AvailableGridTilesViewModel`, Multi-SIM resize and native Remove method signatures from the exact installed SystemUI DEX before implementing those paths. The capture identifies the APK at `/system/system_ext/priv-app/SystemUI/SystemUI.apk`. Ask for that exact APK, not another test log.
+- **Status:** MULTI-SIM DEFAULT PACKING FIX STAGED / AVAILABLE-PAGE MODEL UNMAPPED / MULTI-SIM RESIZE PREDICATE UNMAPPED / REMOVE ENTRYPOINT UNMAPPED / NO BUILD OR MERGE.
 
 ## Latest Update — 2026-12-26
 
@@ -30,12 +30,14 @@
 ## Current State
 
 - **Updated:** 2026-12-26
-- **Reference:** `main` preserved, unchanged.
-- **Active branch:** `rework`; behavior-source commit `c0d5581a58080ecd705774496e5db546449e66fb`; retry-enabled signing workflow commit `0b0e2060a612be542abdbab4b18a3cb817c35ebb`.
-- **Implementation:** real portrait grid/editor and resize hooks are integrated; available-page shared renderer/Add/Remove bounds are included, but page-specific path requires runtime confirmation.
-- **CI:** host QS Lab passed; Android release unit tests and APK assembly passed. Initial signing-key download failed with a transient HTTP 503; bounded retries have now been added.
-- **Artifact:** no verified signed APK has been uploaded yet. Expected version is `0.7.0-qs-test` / versionCode 21.
-- **Status:** GITHUB IMPLEMENTATION MERGED / HOST TESTS PASS / RELEASE COMPILE + UNIT TESTS PASS / SIGNING RETRY RUN PENDING / DEVICE TEST PENDING
+- **Reference branch:** `main`, preserved and unchanged.
+- **Device-tested version:** `0.7.0-qs-test` / versionCode 21; the new Vector logs confirm the same build is installed and its reported behavior still fails.
+- **Active integration branch:** `rework`, HEAD `0ac554774f70d941724d1a103cdb3af293f6ba93`.
+- **Active fix branch:** `qs-fixes-2-staging`; a verified Multi-SIM width fallback correction and regression tests are staged.
+- **Confirmed implementation defect:** default Multi-SIM width was set to the entire selected grid, causing TilePacking to put the next item at x=5 for a five-column grid.
+- **Still unmapped:** AvailableGridTilesViewModel's own grid state/layout, the Multi-SIM resize affordance predicate and the native Remove entrypoint.
+- **CI policy:** no build from staging; do not merge or trigger release until these private target paths are mapped and corrections are complete.
+- **Status:** DEVICE FAILURE REPRODUCED / ONE ROOT CAUSE CORRECTION STAGED / REMAINING PRIVATE DEX MAPPING BLOCKED ON SYSTEMUI.APK
 
 ## Goal
 
