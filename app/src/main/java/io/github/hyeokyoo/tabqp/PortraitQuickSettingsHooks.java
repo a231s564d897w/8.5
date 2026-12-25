@@ -83,7 +83,6 @@ final class PortraitQuickSettingsHooks {
     private static final Set<String> GRID_SIZE_WRITER_CALLERS_LOGGED = new HashSet<>();
     private static volatile boolean gridSizeFlowWriterLogged;
     private static volatile boolean gridSizeLambdaLogged;
-    private static volatile boolean loadEventFilterLogged;
     private static volatile int lastPortraitSaveItemCount = -1;
     private static volatile boolean staleGridStoreLogged;
     private static volatile QSPanelItemAdapter panelAdapter;
@@ -477,6 +476,9 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static void hookGridSizePublisher(ClassLoader loader) throws Exception {
+        Class<?> intSize = XposedHelpers.findClass("androidx.compose.ui.unit.IntSize", loader);
+        intSizeBox = intSize.getDeclaredMethod("box-impl", long.class);
+        intSizeBox.setAccessible(true);
         Class<?> publisher = XposedHelpers.findClass(
                 Stock.QS + "ui.panel.QuickSettingTileGridKt$$ExternalSyntheticLambda4", loader);
         int count = 0;
@@ -616,12 +618,14 @@ final class PortraitQuickSettingsHooks {
                                 try {
                                     Object actual = XposedHelpers.callMethod(param.thisObject, "getValue");
                                     int actualCount = actual instanceof List ? ((List<?>) actual).size() : -1;
-                                    if (!loadEventFilterLogged) {
-                                        loadEventFilterLogged = true;
+                                    int validRejected = ((Number) details[2]).intValue();
+                                    int adjustedInBounds = ((Number) details[4]).intValue();
+                                    if (validRejected > 0 || adjustedInBounds > 0
+                                            || actualCount != ((Number) details[0]).intValue()) {
                                         Util.log("LoadEventCoordinator portrait 4-column filter bypassed: kept "
                                                 + actualCount + " of " + details[0] + " loaded tiles; "
-                                                + details[2] + " rejected tiles fit selected bounds; selected="
-                                                + details[3] + ", in-bounds adjustments=" + details[4]);
+                                                + validRejected + " rejected tiles fit selected bounds; selected="
+                                                + details[3] + ", in-bounds adjustments=" + adjustedInBounds);
                                     }
                                 } catch (Throwable t) {
                                     Util.log("LoadEventCoordinator restored-list verification skipped: " + t);
