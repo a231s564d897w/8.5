@@ -131,13 +131,16 @@ final class PortraitResizeHooks {
                             int minWidth = Math.max(1, (int) (min >> 32));
                             int minHeight = Math.max(1, (int) min);
                             int maxHeight = Math.max(1, (int) max);
-                            int maxWidth = columns;
+                            int originalMaxWidth = Math.max(1, (int) (max >> 32));
+                            int maxWidth = originalMaxWidth == GridColumns.MIN
+                                    ? columns : Math.min(originalMaxWidth, columns);
 
                             if (isMultiSim(param.thisObject)) {
                                 minWidth = Math.min(MULTI_SIM_MIN_WIDTH, columns);
                             } else if (minWidth > columns) {
                                 minWidth = columns;
                             }
+                            maxWidth = Math.max(minWidth, maxWidth);
 
                             Object adjusted = constructor.newInstance(
                                     pack(minWidth, minHeight), pack(maxWidth, maxHeight), null);
@@ -443,7 +446,7 @@ final class PortraitResizeHooks {
         return -1;
     }
 
-    private static int readMultiSimSpanWidth(int columns) {
+    static int readMultiSimSpanWidth(int columns) {
         columns = GridColumns.clamp(columns);
         if (columns <= GridColumns.MIN) return GridColumns.MIN;
 
