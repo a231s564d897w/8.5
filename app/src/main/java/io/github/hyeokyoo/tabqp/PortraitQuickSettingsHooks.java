@@ -19,6 +19,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -98,9 +99,7 @@ final class PortraitQuickSettingsHooks {
     private static volatile boolean rendererLogged;
     private static volatile boolean availableRendererLogged;
     private static volatile boolean gridComposableLogged;
-    private static volatile boolean availableGridComposableLogged;
     private static volatile boolean postprocessorLogged;
-    private static volatile boolean availablePostprocessorLogged;
     private static volatile boolean focusLogged;
     private static volatile boolean reorderLogged;
     private static volatile boolean addLogged;
@@ -170,11 +169,6 @@ final class PortraitQuickSettingsHooks {
                         gridComposableLogged = true;
                         Util.log("QuickSettingTileGrid parent size changed from "
                                 + stockColumns + " to " + columns + " portrait columns");
-                    }
-                    if (!availableGridComposableLogged && isAvailablePageCall()) {
-                        availableGridComposableLogged = true;
-                        Util.log("available-tile page also receives the selected "
-                                + columns + "-column parent grid size");
                     }
                 }
 
@@ -342,10 +336,6 @@ final class PortraitQuickSettingsHooks {
                                     + sizeOf(updatedFixed) + " updated entries into " + columns
                                     + " columns (Multi-SIM span=" + multiSimWidth + ")");
                         }
-                        if (!availablePostprocessorLogged && isAvailablePageCall()) {
-                            availablePostprocessorLogged = true;
-                            Util.log("available-tile loading traversed the widened portrait postprocessor");
-                        }
                     } catch (Throwable t) {
                         Util.log("portrait TileLoadPostprocessor reflow failed after stock repack bypass: " + t);
                     }
@@ -427,17 +417,6 @@ final class PortraitQuickSettingsHooks {
         Util.log("portrait SpannableGrid hooks installed: " + count);
     }
 
-    private static boolean isAvailablePageCall() {
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String value = (frame.getClassName() + "." + frame.getMethodName()).toLowerCase();
-            if (value.contains("available") || value.contains("addtile")
-                    || value.contains("tilepicker") || value.contains("availabletile")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static void hookFocus(ClassLoader loader) throws Exception {
         Class<?> focus = XposedHelpers.findClass(GRID_FOCUS, loader);
         XposedHelpers.findAndHookConstructor(focus, int.class, int.class, new XC_MethodHook() {
@@ -509,7 +488,14 @@ final class PortraitQuickSettingsHooks {
             XposedBridge.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!isPortraitPanelScreen() || !(param.args[0] instanceof Integer)) return;
+                    if (!isPortrait() || !(param.args[0] instanceof Integer)) return;
+                    try {
+                        Object scene = XposedHelpers.getObjectField(param.thisObject, "f$0");
+                        captureSceneStores(scene, loader);
+                    } catch (Throwable t) {
+                        Util.log("QuickSettingTileGrid lambda4 scene capture skipped: " + t);
+                    }
+                    if (!isPortraitPanelScreen()) return;
                     int measuredColumns = (Integer) param.args[0];
                     int selected = Prefs.portraitColumns();
                     if (selected < GridColumns.MIN || selected > GridColumns.MAX
@@ -717,6 +703,9 @@ final class PortraitQuickSettingsHooks {
                                 || !continuation.getClass().getName().contains("$loadTilesAsScreenType$1")) return;
                         Object result = XposedHelpers.getObjectField(continuation, "result");
                         if (result instanceof List) LOAD_EVENT_ITEMS.set((List<?>) result);
+                        else if (result instanceof Collection) {
+                            LOAD_EVENT_ITEMS.set(new ArrayList<>((Collection<?>) result));
+                        }
                     } catch (Throwable t) {
                         Util.log("LoadEventCoordinator source-list capture skipped: " + t);
                     }
