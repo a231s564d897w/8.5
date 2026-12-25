@@ -4,23 +4,23 @@
 
 ## Latest Update — 2026-12-26
 
-- **User instruction:** Keep the user updated during substantial work. For every incremental documentation update, put the newest status at the beginning of this file, directly below the title.
-- **Documentation format:** Top-first status block; historical details stay below. Future progress updates must refresh this block rather than append the current status at the bottom.
 - **Branch:** `rework`
-- **HEAD inspected before this documentation update:** `b9780cfe53afdec5acdfc9d59fd72aba4484ff58`
-- **Phase:** 1 — Source/dependency audit.
-- **Completed:** Clean upstream baseline verified; scope and exclusions recorded; initial source inventory reviewed.
-- **Tests:** Repository and source inspection only. No implementation, Gradle build, or device test in this update.
-- **Next action:** Map source/resource references, then create the host-side QS test harness before deleting or rewriting implementation code.
+- **HEAD audited:** `13513f8c6f768dcfcfdbef1d3d509e940b2965af`
+- **Phase:** 1 — Source/dependency audit completed; Phase 2 — QS Lab prototype executed locally.
+- **Completed:** Upstream Java dependency review; focused KEEP/REWRITE/REMOVE classification recorded in `tools/qs-lab/SOURCE_AUDIT.md`; local host-side QS contract model and regression tests created under `/mnt/data/qs-lab`.
+- **Tests actually run:** 24 Python contract/model tests passed; 3 Java recursive-reflection lookup assertions passed; Python `compileall` passed.
+- **Test boundary:** Fixtures use synthetic tile identities constrained by verified DEX contracts and recorded runtime observations. They test a contract model, not production hooks, Samsung rendering, LSPosed, or device behavior. The harness is local and not yet committed into the branch.
+- **Environment:** Java 21, `javac`, and Python 3.13 available. No local Gradle installation or Android SDK; local GitHub clone blocked by DNS. No Gradle or device test run.
+- **Next action:** Integrate the QS Lab runner and its fixtures into `rework`, then wire the model checks into CI before trimming production sources.
 
 ## Current State
 
 - **Updated:** 2026-12-26 UTC
 - **Branch:** `rework`
 - **Baseline:** upstream `main` snapshot, commit `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`
-- **Last inspected branch HEAD before this checkpoint update:** `905ad27344b358a2e6ed602007f5f80c3060ac8b`
-- **Current implementation:** Not started on this branch.
-- **Status:** BASELINE VERIFIED / SCOPE SET / INITIAL SOURCE AUDIT COMPLETED
+- **Latest audited branch HEAD:** `13513f8c6f768dcfcfdbef1d3d509e940b2965af`
+- **Current implementation:** No production hooks changed; host-side QS Lab prototype exists locally and awaits repository integration.
+- **Status:** BASELINE VERIFIED / SOURCE AUDIT COMPLETED / LOCAL CONTRACT TESTS PASSING
 
 ## Goal
 
