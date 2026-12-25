@@ -1,15 +1,16 @@
 # Project Progress
 
-## Latest Update — 2026-12-26 — Host checks pass; stale JUnit QuickTileBox expectations identified
+## Latest Update — 2026-12-26 — Isolation build passed and signed APK verified
 
-- Source isolation commit `d4f3acf9d4c142d7639d8f34c09da3ae8c280d88` and host-test correction commit `557973f2006829b3b26d6e97b970b8290d2658e6` are on `qs-fixes-2-staging`.
-- CI run 17 initially failed a stale host assertion that expected QuickTileBox to follow selected width. The host tests were corrected to keep QuickTileBox at four columns and to use an ordinary tile for the valid five-column geometry fixture.
-- CI run 18 host checks passed, including GridTileDataAdapterHostTest and QSPanelItemAdapterHostTest. `compileReleaseJavaWithJavac` also passed.
-- Run 18 then failed `testReleaseUnitTest` in exactly two outdated assertions: `changesQuickTileBoxOuterSpanWithoutChangingInnerModel` and `expandsQuickTileBoxWhenSourceAndTargetWidthsAlreadyMatch` in `QSPanelItemAdapterTest`. The production source compiled; unit test/build/sign/upload were stopped by these expectations.
-- A follow-up JUnit test blob has been prepared to assert the four-column cap in both cases. No APK was produced by run 18.
-- Next action: commit the JUnit correction and rerun the complete host + `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease` gate.
-- Multi-SIM remains mapped to its dedicated `MultiSIMPreferredBarKt.MultiSimPreferredBar` Compose branch; its resize affordance remains unresolved.
-- Status: SOURCE ISOLATION COMMITTED / HOST CHECKS PASS / TWO JUNIT EXPECTATIONS CORRECTED LOCALLY IN PENDING COMMIT / APK NOT BUILT / DEVICE RUNTIME UNVERIFIED.
+- **Source commit:** `d4f3acf9d4c142d7639d8f34c09da3ae8c280d88` implements the reorder boxing guard, QuickTileBox four-column cap, detailed save-shrink item diagnostics, and Available Tiles row-major list repack.
+- **Test-contract commits:** `557973f2006829b3b26d6e97b970b8290d2658e6` updates QS Lab host expectations; `43830db7737e9fcc77de42743351a32b5204e5ab` updates the two outdated JUnit QuickTileBox expectations. The second run cleared the complete test/build gate.
+- **CI run 19:** [completed successfully](https://github.com/a231s564d897w/8.5/actions/runs/51865430395) on `qs-fixes-2-staging` at `43830db7737e9fcc77de42743351a32b5204e5ab`. Focused QS Lab checks, `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease`, fixed-certificate signing, and artifact upload all passed.
+- **Artifact:** `qs-grid-rework-test-43830db7737e9fcc77de42743351a32b5204e5ab`, GitHub artifact ID `17878349405`, digest `sha256:984bd23347e0c2d98107b72c9785fd41e54655904de5a08d3b9ee2bc149fddad`.
+- **Signed APK:** SHA-256 `50ba97bd8bc6ac07b9c104c1288affee2a7708a6674449d939d6cdf493b7f161`; size 119,437 bytes. The independently computed APK checksum matches the artifact's `app-release.apk.sha256`; APK file type reports an Android package with an APK Signing Block. Build metadata reports the fixed AOSP development certificate SHA-256 `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`.
+- **Behavior scope:** QuickTileBox portrait outer span remains at four until a collision-safe expansion policy exists; Available Tiles input QSPanelItems are repacked row-major before grid cell construction; save-shrink diagnostics include class/key/geometry/caller stack. Device behavior remains unverified.
+- **Multi-SIM:** installed DEX maps MultiSimPreferredBar to a dedicated `MultiSIMPreferredBarKt.MultiSimPreferredBar` composable that bypasses the generic resize-enabled predicate and ResizeHandle branch. This build does not claim to fix that affordance.
+- **Repository:** latest branch head is `43830db7737e9fcc77de42743351a32b5204e5ab` before this documentation-only checkpoint. `main` and `rework` remain untouched; no merge or device installation has occurred.
+- **Status:** SOURCE / HOST TESTS / GRADLE UNIT TESTS / RELEASE BUILD / SIGNING / ARTIFACT UPLOAD = PASSED. PHONE RUNTIME = UNVERIFIED. MULTI-SIM RESIZE-HANDLE FIX = OPEN.
 
 
 ## Latest Update — 2026-12-26 — QS failure-isolation source pass prepared
