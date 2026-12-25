@@ -9,6 +9,7 @@ package io.github.hyeokyoo.tabqp;
  * at column six (x=5), outside the selected grid.
  */
 final class MultiSimSpanPolicy {
+    static final int MIN_WIDTH = 3;
     static int defaultWidth(int targetColumns) {
         int columns = GridColumns.clamp(targetColumns);
         return Math.min(GridColumns.MIN, columns);
@@ -17,11 +18,11 @@ final class MultiSimSpanPolicy {
     static int restoreSavedWidth(int savedColumns, int savedWidth, int targetColumns) {
         int columns = GridColumns.clamp(targetColumns);
         if (savedColumns < GridColumns.MIN || savedColumns > GridColumns.MAX
-                || savedWidth < 1 || savedWidth > savedColumns) {
+                || savedWidth < MIN_WIDTH || savedWidth > savedColumns) {
             return defaultWidth(columns);
         }
 
-        return Math.max(1, Math.min(columns,
+        return Math.max(MIN_WIDTH, Math.min(columns,
                 Math.round(savedWidth * (columns / (float) savedColumns))));
     }
 
