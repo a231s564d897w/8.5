@@ -12,6 +12,8 @@ javac -d "$TMP" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/GridColumns.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/MultiSimSpanPolicy.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/GridLayout.java" \
+    "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/GridTileDataAdapter.java" \
+    "$REPO_ROOT/app/src/test/java/com/android/systemui/samsung/quicksetting/domain/model/GridTileData.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/Stock.java" \
     "$REPO_ROOT/app/src/main/java/io/github/hyeokyoo/tabqp/QSPanelItemAdapter.java" \
     "$REPO_ROOT/app/src/test/java/io/github/hyeokyoo/tabqp/FakeQSPanelItem.java" \
@@ -22,11 +24,13 @@ javac -d "$TMP" \
     "$ROOT/java/GridColumnsHostTest.java" \
     "$ROOT/java/MultiSimSpanPolicyHostTest.java" \
     "$ROOT/java/GridLayoutHostTest.java" \
+    "$ROOT/java/GridTileDataAdapterHostTest.java" \
     "$ROOT/java/QSPanelItemAdapterHostTest.java"
 
 java -cp "$TMP" MethodResolverHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.GridColumnsHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.MultiSimSpanPolicyHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.GridLayoutHostTest
+java -cp "$TMP" io.github.hyeokyoo.tabqp.GridTileDataAdapterHostTest
 java -cp "$TMP" io.github.hyeokyoo.tabqp.QSPanelItemAdapterHostTest
 python3 -m unittest discover -s "$ROOT/tests" -v
