@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - rework
+      - qs-fixes-2-staging
     paths:
       - '.github/workflows/android-test-apk.yml'
       - 'app/**'
@@ -31,7 +32,7 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - name: Check out rework
+      - name: Check out target branch
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
