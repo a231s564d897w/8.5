@@ -11,8 +11,8 @@ public final class QSPanelItemAdapterHostTest {
     public static void main(String[] args) throws Exception {
         adaptsSelectedPanelItemSpansUsingCopyDefault();
         preservesTheOriginalListWhenNoGeometryChanges();
-        expandsQuickTileBoxOuterSpanOnly();
-        expandsQuickTileBoxWhenWidthAlreadyMatches();
+        keepsQuickTileBoxAtStockFourColumnSpan();
+        keepsQuickTileBoxAtFourColumnsWhenGridIsAlreadyExpanded();
         restoresDynamicMultiSimWidthFromItsSidecar();
         keepsEveryItemAndResolvesCollisions();
         rejectsUnexpectedPanelItemTypes();
@@ -43,21 +43,21 @@ public final class QSPanelItemAdapterHostTest {
                 "unchanged geometry should retain the exact source list");
     }
 
-    private static void expandsQuickTileBoxOuterSpanOnly() throws Exception {
+    private static void keepsQuickTileBoxAtStockFourColumnSpan() throws Exception {
         QuickTileBox innerGrid = new QuickTileBox();
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 2), innerGrid);
         FakeQSPanelItem result = (FakeQSPanelItem) adapter()
                 .normalize(Arrays.asList(box), 4, 8, true).get(0);
-        require(result.spanWidth == 8, "QuickTileBox outer span must become selected width");
+        require(result.spanWidth == 4, "QuickTileBox outer span must remain at the stock four-column width");
         require(result.gridTileItem == innerGrid, "QuickTileBox inner model must remain identical");
     }
 
-    private static void expandsQuickTileBoxWhenWidthAlreadyMatches() throws Exception {
+    private static void keepsQuickTileBoxAtFourColumnsWhenGridIsAlreadyExpanded() throws Exception {
         QuickTileBox innerGrid = new QuickTileBox();
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 0), innerGrid);
         FakeQSPanelItem result = (FakeQSPanelItem) adapter()
                 .normalize(Arrays.asList(box), 8, 8, true).get(0);
-        require(result.spanWidth == 8, "QuickTileBox outer item should expand at fixed width");
+        require(result.spanWidth == 4, "QuickTileBox outer item must remain four columns at fixed selected width");
         require(result.gridTileItem == innerGrid, "QuickTileBox inner grid must remain untouched");
     }
 

@@ -16,7 +16,7 @@ public final class GridTileDataAdapterHostTest {
         resolvesCollisionsWithoutDroppingTiles();
         leavesLandscapeAndFourColumnDataUntouched();
         rejectsUnexpectedListMembers();
-        System.out.println("GridTileDataAdapterHostTest: 5 test groups passed");
+        System.out.println("GridTileDataAdapterHostTest: 7 test groups passed");
     }
 
     private static void preservesEveryTileAcrossFiveToEightColumns() throws Exception {
@@ -50,7 +50,7 @@ public final class GridTileDataAdapterHostTest {
             require(identity.size() == source.size(), "type/spec identities must be conserved");
             GridTileData box = find(result, "QuickTileBox");
             GridTileData multi = find(result, "MultiSIMPreferred");
-            require(box.spanWidth == columns, "QuickTileBox outer span must follow selected width");
+            require(box.spanWidth == 4, "QuickTileBox outer span must remain capped at four columns");
             require(multi.spanWidth == 4, "Multi-SIM native default must stay four columns");
         }
     }
@@ -67,7 +67,7 @@ public final class GridTileDataAdapterHostTest {
 
     private static void preservesValidFiveColumnCoordinatesWithoutRescaling() throws Exception {
         List<GridTileData> source = Arrays.asList(
-                tile("QuickTileBox", "", 0, 1, 5, 1),
+                tile("QuickTile", "wide", 0, 1, 5, 1),
                 tile("QuickTile", "ordinary", 1, 2, 2, 1),
                 tile("BrightBarWithTile", "bright", 4, 2, 1, 2));
         List<?> result = adapter().normalize(source, 5, 5, true, 4);
