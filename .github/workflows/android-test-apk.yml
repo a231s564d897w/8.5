@@ -154,7 +154,7 @@ jobs:
             fi
           done
 
-          sha256sum "$APK_SIGNED" > "$APK_SIGNED.sha256"
+          (cd "$APK_DIR" && sha256sum "app-release.apk" > "app-release.apk.sha256")
           cat > "$APK_DIR/BUILD-INFO.txt" <<EOF
           Branch: ${GITHUB_REF_NAME}
           Commit: ${GITHUB_SHA}
