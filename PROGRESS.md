@@ -1,14 +1,15 @@
 # Project Progress
 
-## Latest Update — 2026-12-26 — Host regression expectations corrected after run 17
+## Latest Update — 2026-12-26 — Host checks pass; stale JUnit QuickTileBox expectations identified
 
-- Source isolation commit `d4f3acf9d4c142d7639d8f34c09da3ae8c280d88` is on `qs-fixes-2-staging`.
-- CI run 17 stopped in the focused host tests before Gradle. The failure was an obsolete test contract that still expected QuickTileBox to grow to the selected column count; the existing QuickTileBox assertions in `GridTileDataAdapterHostTest` and `QSPanelItemAdapterHostTest` were corrected to assert the four-column isolation policy. The same-width fixture now tests an ordinary five-column tile instead of QuickTileBox.
-- In run 17, MethodResolver, GridColumns, MultiSimSpanPolicy, and GridLayout host checks passed. The GridTileDataAdapter host check reached the stale QuickTileBox expectation and failed; Gradle/build/sign/upload were skipped.
-- The host test updates are prepared as a follow-up commit. No APK was produced by run 17.
-- Next action: rerun QS Lab host checks, then `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease`; fix any remaining compile/unit-test failures before distributing an APK.
-- Multi-SIM remains mapped to its dedicated `MultiSIMPreferredBarKt.MultiSimPreferredBar` composable branch; restoring its missing resize affordance is still open and is not claimed fixed.
-- Status: INITIAL SOURCE PASS COMMITTED / HOST TEST FOLLOW-UP PREPARED / BUILD FAILED BEFORE GRADLE / DEVICE RUNTIME UNVERIFIED.
+- Source isolation commit `d4f3acf9d4c142d7639d8f34c09da3ae8c280d88` and host-test correction commit `557973f2006829b3b26d6e97b970b8290d2658e6` are on `qs-fixes-2-staging`.
+- CI run 17 initially failed a stale host assertion that expected QuickTileBox to follow selected width. The host tests were corrected to keep QuickTileBox at four columns and to use an ordinary tile for the valid five-column geometry fixture.
+- CI run 18 host checks passed, including GridTileDataAdapterHostTest and QSPanelItemAdapterHostTest. `compileReleaseJavaWithJavac` also passed.
+- Run 18 then failed `testReleaseUnitTest` in exactly two outdated assertions: `changesQuickTileBoxOuterSpanWithoutChangingInnerModel` and `expandsQuickTileBoxWhenSourceAndTargetWidthsAlreadyMatch` in `QSPanelItemAdapterTest`. The production source compiled; unit test/build/sign/upload were stopped by these expectations.
+- A follow-up JUnit test blob has been prepared to assert the four-column cap in both cases. No APK was produced by run 18.
+- Next action: commit the JUnit correction and rerun the complete host + `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease` gate.
+- Multi-SIM remains mapped to its dedicated `MultiSIMPreferredBarKt.MultiSimPreferredBar` Compose branch; its resize affordance remains unresolved.
+- Status: SOURCE ISOLATION COMMITTED / HOST CHECKS PASS / TWO JUNIT EXPECTATIONS CORRECTED LOCALLY IN PENDING COMMIT / APK NOT BUILT / DEVICE RUNTIME UNVERIFIED.
 
 
 ## Latest Update — 2026-12-26 — QS failure-isolation source pass prepared

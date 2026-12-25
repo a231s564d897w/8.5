@@ -34,12 +34,12 @@ public final class QSPanelItemAdapterTest {
     }
 
     @Test
-    public void changesQuickTileBoxOuterSpanWithoutChangingInnerModel() throws Exception {
+    public void keepsQuickTileBoxAtStockOuterSpanWithoutChangingInnerModel() throws Exception {
         QuickTileBox inner = new QuickTileBox();
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 2), inner);
         FakeQSPanelItem result = (FakeQSPanelItem) adapter().normalize(
                 Arrays.asList(box), 4, 8, true).get(0);
-        assertEquals(8, result.spanWidth);
+        assertEquals(4, result.spanWidth);
         assertSame(inner, result.gridTileItem);
     }
 
@@ -59,12 +59,12 @@ public final class QSPanelItemAdapterTest {
     }
 
     @Test
-    public void expandsQuickTileBoxWhenSourceAndTargetWidthsAlreadyMatch() throws Exception {
+    public void keepsQuickTileBoxAtFourColumnsWhenSourceAndTargetWidthsAlreadyMatch() throws Exception {
         QuickTileBox inner = new QuickTileBox();
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 0), inner);
         FakeQSPanelItem result = (FakeQSPanelItem) adapter().normalize(
                 Arrays.asList(box), 8, 8, true).get(0);
-        assertEquals(8, result.spanWidth);
+        assertEquals(4, result.spanWidth);
         assertSame(inner, result.gridTileItem);
     }
 
