@@ -5,21 +5,24 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Latest implementation commit:** `fa13ee98efe5fb8105628a251b35bcc869afb8b6`
-- **Latest documentation commit:** `369d916df7b953ae4d047a19e5bb02ace8618edf`
-- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal foundation build-verified; Phase 4 — Shared geometry and selected-panel adapter build-verified.
-- **Completed:** Production GridLayout and QSPanelItemAdapter are shared with host/JUnit tests. The adapter reads mapped selected-panel spans and uses the Kotlin mangled `copy-…$default` bridge to rebuild changed wrappers while preserving non-geometry values and QuickTileBox's inner model. Fixed QuickTileBox outer span when the source coordinate width already matches the selected width.
-- **Tests:** Local runner: 29 Python tests; Java host suites passed (MethodResolver 3 assertions, GridColumns 6 assertions, GridLayout 9 groups, QSPanelItemAdapter 7 groups); Python compileall passed. GitHub Actions run `51842762148` passed both host and Gradle jobs, including `clean testDebugUnitTest assembleDebug`.
-- **Verification boundary:** The adapter is not yet installed by MainHook. Synthetic fixtures verify the bridge algorithm, not actual target APK reflection. No renderer, edit-focus, GridStore, resize, add-controls/available-page, DataStore or LSPosed/device integration has been tested.
-- **Next action:** Implement the first narrow SystemUI hook layer for renderer, edit-focus, selected-panel updates and grid-size state using mapped contracts. Keep persistence marker updates gated on Samsung DataStore success; map the available-tiles page separately.
+- **Current branch HEAD before this checkpoint:** `57023e55d34f6f3e2340d47f98d893ee409d80f6`
+- **Latest functional implementation commit:** `fa13ee98efe5fb8105628a251b35bcc869afb8b6`
+- **Latest documentation commit before this checkpoint:** `57023e55d34f6f3e2340d47f98d893ee409d80f6`
+- **Phase:** 1 — Source/dependency audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation build-verified; Phase 4 — Shared geometry engine and selected-panel adapter build-verified; SystemUI hook integration not yet implemented.
+- **Verified source state:** The branch contains only the focused Java foundation (GridColumns, GridLayout, MainHook, Prefs, QSPanelItemAdapter, SafeMode, SettingsActivity, Stock, Util); the upstream tablet feature classes are absent. MainHook still filters the main SystemUI process, checks SafeMode, and logs the selected width; it does not install QS hooks.
+- **Completed:** Production GridLayout and QSPanelItemAdapter are shared with host/JUnit tests. The adapter reads mapped selected-panel spans and uses the Kotlin mangled `copy-…$default` bridge to rebuild changed wrappers while preserving non-geometry values and QuickTileBox's inner model. QuickTileBox outer-span correction also runs when source and target coordinate widths match.
+- **Tests:** GitHub Actions run `51842762148` passed both host and Gradle jobs for functional commit `fa13ee9`, including `clean testDebugUnitTest assembleDebug`. The later docs-only commit `57023e5` contains no functional source changes. No local checkout is mounted in this session, so no new local test execution is claimed.
+- **Verification boundary:** No SystemUI hook is installed. Renderer, edit-focus, GridStore dimensions, reorder/drop bounds, selected-panel adapter integration, resize affordances/validation, available-tiles page, DataStore save/reload, and LSPosed/device behavior remain unverified. Synthetic fixtures do not establish target APK reflection or runtime behavior.
+- **Next action:** Implement the coordinated first hook layer only after resolving the runtime coordinate-width source and native edit-state gating. Preflight renderer, focus, GridStore publisher/store, reorder, and selected-panel contracts before registering hooks; keep the available-tiles page and durable save acknowledgement as separate required paths.
 
 ## Current State
 
-- **Updated:** 2026-12-26 UTC
+- **Updated:** 2026-12-26
 - **Branch:** `rework`
+- **HEAD before this checkpoint:** `57023e55d34f6f3e2340d47f98d893ee409d80f6`
 - **Baseline:** upstream `main` snapshot, commit `9c83b6de5915dcdeb66926e93a4a56e4b05b62d0`
-- **Current implementation:** No production hooks changed. QS Lab and CI are integrated.
-- **Status:** BASELINE VERIFIED / SOURCE AUDIT COMPLETE / HOST REGRESSION TESTS PASS / ANDROID CI RETRY PENDING
+- **Implementation state:** focused minimal foundation and host-tested geometry/adapter exist; no SystemUI hook installation yet.
+- **Status:** SOURCE AUDIT COMPLETE / TABLET FEATURE SOURCE REMOVED / HOST REGRESSION TESTS PASS / ANDROID CI PASS FOR `fa13ee9` / SYSTEMUI INTEGRATION PENDING
 
 ## Goal
 
