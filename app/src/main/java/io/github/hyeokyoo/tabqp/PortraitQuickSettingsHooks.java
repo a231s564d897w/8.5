@@ -487,7 +487,8 @@ final class PortraitQuickSettingsHooks {
                         captureSceneStores(scene, loader);
                         Object grid = liveGridStore;
                         Object value = param.args[0];
-                        if (grid != null && value != null && intSize.isInstance(value)) {
+                        if (grid != null && value != null && intSize.isInstance(value)
+                                && isActivePortraitGridStore(grid)) {
                             int rows = (int) XposedHelpers.getLongField(value, "packedValue");
                             setGridStoreSize(grid, Prefs.portraitColumns(), rows);
                         }
@@ -549,7 +550,7 @@ final class PortraitQuickSettingsHooks {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             if (param.thisObject != activeGridSizeFlow
                                     || !isActivePortraitGridStore(liveGridStore)
-                                    || !(param.args[valueIndex] instanceof Object)) {
+                                    || param.args == null || param.args.length <= valueIndex) {
                                 return;
                             }
                             Object value = param.args[valueIndex];
@@ -711,6 +712,7 @@ final class PortraitQuickSettingsHooks {
                     enterGridTransaction(param);
                     liveGridStore = param.thisObject;
                     registerGridSizeFlow(param.thisObject);
+                    if (!isActivePortraitGridStore(param.thisObject)) return;
                     try {
                         syncGridStoreWidth(param.thisObject, Prefs.portraitColumns());
                     } catch (Throwable t) {
@@ -919,7 +921,11 @@ final class PortraitQuickSettingsHooks {
                             selectedPanelStore = panel;
                             registerGridSizeFlow(grid);
                             ensureAdapter(loader);
-                            syncGridStoreWidth(grid, Prefs.portraitColumns());
+                            if (isActivePortraitGridStore(grid)) {
+                                syncGridStoreWidth(grid, Prefs.portraitColumns());
+                            } else {
+                                Util.log("native Add/Remove ignored a stale GridStore/PanelItemStore pair");
+                            }
 
                             if (add && !addLogged) {
                                 addLogged = true;
