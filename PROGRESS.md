@@ -2,6 +2,19 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
+## Latest Update — 2026-12-26 — DEX width audit integrated; staging APK build passed
+
+- CI run **15** on commit `9e154ca34d0e585501d0eefba5540bf8c83960a0` completed successfully: focused QS Lab host regression checks, `testReleaseUnitTest`, `assembleRelease`, fixed-certificate signing, and artifact upload all passed.
+- Uploaded artifact: `qs-grid-rework-test-9e154ca34d0e585501d0eefba5540bf8c83960a0` (artifact SHA-256 digest `ce986d251cf2da24b00534b768bfc9e675b2878f375b465e6aa8af487a78959c`). [Workflow run](https://github.com/a231s564d897w/8.5/actions/runs/51863014506). This is a CI-built APK artifact, not a device-tested result.
+- **Target DEX width matrix:** `TileLoadPostprocessorKt.processPostLoad` and `LoadEventCoordinatorImpl.loadTilesAsScreenType` both contain PORTRAIT=4 / other-screen=8 paths; the latter's filtered list is now replaced by selected-width-validated panel geometry. `QuickSettingSceneViewModel.canPlaceTopLeft(Spannable)` also selects 4/8 before `TilePackingKt.buildPreciseEmptySpaces$default`; a ThreadLocal-scoped hook now supplies selected columns only during that Add-placement call.
+- **Other operations:** `QuickPanelViewModelImpl.commitAddTile-3UiIcl8` uses GridStore bounds; `QuickSettingSceneViewModel.deleteItem(String)` is the actual Remove path; `ReorderViewModelImpl.reorderTiles` receives width as an argument (its literal 4 is a PushDirection enum switch, not a grid-width check); drop/resize use active GridStore geometry. The QuickTileBox constructor's default span of 4 is normalized to selected full width, while its separate internal `QuickTileBoxGridKt` renderer is not hooked.
+- **R8 mapping:** this APK contains `QuickSettingTileGridKt$$ExternalSyntheticLambda0,1,2,3,4,5,6,8,9,11,12,14`. Lambda4 is the grid-size publisher: `f$0` is `QuickSettingSceneViewModel`, `f$1` is a long, and `invoke(Object)` receives an `Integer` width before writing `GridStoreImpl._currentGridSize` through `StateFlowImpl.updateState(Object,Object)`. The only direct field accessors found are the GridStore initialization and this lambda4 method.
+- **Available Tiles:** its ViewModel has separate available-item state; `AvailableGridTilesKt.TileContent` creates/uses a separate `SpannableGridState` and calls the shared renderer with initial width 8. Renderer and focus hooks are now scoped to the main grid and this TileContent path, with portrait / non-LANDSCAPE guards. QuickTileBox uses a different renderer and remains excluded.
+- **Multi-SIM:** `GridTileItem.isResizeEnabled()` is a concrete interface default that returns true for `MultiSimPreferredBar`; the editor lambda calls it before `ResizeHandle`. No separate type exclusion was found. The hook now targets this interface default directly.
+- **Diagnostics:** each load logs when Samsung's 4-column filter rejects an item that fits selected width or normalization adjusts an in-bounds item; save-list item-count shrink logs are enabled.
+- **Branch:** `qs-fixes-2-staging`, 41 commits ahead of `rework`, 0 behind. `main` is untouched. No merge or device test has occurred.
+- **Status:** TARGET DEX AUDIT COMPLETE FOR THE MAPPED QS GRID PATHS / SOURCE FIXES COMMITTED TO STAGING / CI HOST TESTS + GRADLE TESTS + APK BUILD + SIGNING PASSED / PHONE RUNTIME UNVERIFIED.
+
 ## Latest Update — 2026-12-26 — StateFlow reflection fix built; Add placement width added
 
 - CI run **14** on `qs-fixes-2-staging` passed the focused QS Lab checks, `testReleaseUnitTest`, `assembleRelease`, signing, and artifact upload. It includes the `IntSize.box-impl(long)` initialization required by the StateFlow writer correction.
