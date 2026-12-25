@@ -381,7 +381,8 @@ final class PortraitQuickSettingsHooks {
                     if (runtimeColumns == selected) return;
 
                     List<?> normalized = panelAdapter.normalize(
-                            (List<?>) param.args[0], runtimeColumns, selected, true);
+                            (List<?>) param.args[0], runtimeColumns, selected, true,
+                            PortraitResizeHooks.readMultiSimSpanWidth(selected));
                     if (normalized != param.args[0]) {
                         param.args[0] = normalized;
                         param.setObjectExtra("tabqp_normalized_columns", selected);
@@ -446,7 +447,8 @@ final class PortraitQuickSettingsHooks {
         loadMarkerIfNeeded();
         int selected = Prefs.portraitColumns();
         List<?> current = readCurrentPanelItems(store);
-        List<?> adjusted = panelAdapter.normalize(current, runtimeColumns, selected, true);
+        List<?> adjusted = panelAdapter.normalize(current, runtimeColumns, selected, true,
+                PortraitResizeHooks.readMultiSimSpanWidth(selected));
 
         if (adjusted != current) {
             XposedHelpers.callMethod(store, "updateQsPanelItems", adjusted);
