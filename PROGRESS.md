@@ -2,17 +2,18 @@
 
 > This file is the current, compact continuity checkpoint. Read it before starting work and verify its latest edit against GitHub branch history. **Always place the newest update immediately below the title, at the top of this file. Never make the user scroll to the bottom for current progress.** Keep older entries below as history.
 
-## Latest Update — 2026-12-26 — Direct GitHub integration staged for one final APK build
+## Latest Update — 2026-12-26 — Direct GitHub integration merged; final release build running
 
-- **Branching/build control:** created `qs-fixes-staging` from clean `rework` HEAD `c205c4b0669f131c1564e7233bbd3a6c1b912cfe`. All production changes, tests, workflow edits, and this update were committed directly through GitHub. The APK workflow only triggers on pushes to `rework`; staging currently has **zero Actions runs**. `main` and `rework` have not been modified.
-- **Implementation committed on staging:** `PortraitQuickSettingsHooks.java` installs portrait renderer/focus width, Compose measured GridStore size correction, bounds and reorder width, selected-panel normalization, edit-mode preparation, native Add/Remove bounds, narrow drop containment, and DataStore-success layout marker tracking. Samsung remains the owner of tile identities, native editor, Add/Remove transactions, and DataStore.
-- **Resize implementation committed:** `PortraitResizeHooks.java` extends resize constraints and drag validation, searches class/interface implementations and Kotlin `$DefaultImpls` for Multi-SIM's resize-enabled path, and tracks its separately stored dynamic span. Native per-tile maximum spans below the stock four-column ceiling are preserved; only a four-column grid ceiling is expanded.
-- **Geometry correction:** `GridLayout` / `QSPanelItemAdapter` now preserve Multi-SIM's independent span sidecar through selected-panel normalization. Added host and Android unit-test cases plus a Multi-SIM test stand-in. The host/Gradle tests have **not** been run yet; they are included in the single final workflow run.
-- **Available-page boundary:** the common `SpannableGridKt` renderer is widened for portrait calls, and the mapped `QuickPanelViewModelImpl.commitAddTile*` path receives the selected GridStore width. Remove transaction bounds are hooked when a matching method exists. A distinct available-page renderer/state store has **not** been independently mapped; the new runtime log detects when the available page actually traverses the shared renderer. Do not describe this issue as device-fixed before that path is observed.
-- **Release gate prepared:** app version is now `0.7.0-qs-test` / versionCode `21`. The release workflow now requires both behavior-hook classes in the APK and labels the artifact as a behavior-hook candidate with device verification pending.
-- **Current staging HEAD:** `ef417201c79d51c99bda047d1166c4a2d302cfc3`. Source contents were fetched back from GitHub and reviewed; no APK build or phone test has been run.
-- **Issue status:** resize hooks IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 geometry hooks IMPLEMENTED / DEVICE TEST PENDING; available-page Add/Remove PARTIALLY INTEGRATED / SEPARATE PAGE PATH NEEDS RUNTIME CONFIRMATION.
-- **Exact next action:** finish the source/workflow review, then merge staging into `rework` once. That push should start the single intended Android release workflow. Do not push intermediate changes to `rework`.
+- **GitHub-only source workflow:** implementation changes were committed directly on `qs-fixes-staging`, reviewed there, then squash-merged via PR #1. No local source drafts were transferred into the repository. `main` remains untouched.
+- **Current branch/commit:** `rework` HEAD `c0d5581a58080ecd705774496e5db546449e66fb`.
+- **Implemented source:** MainHook now installs `PortraitQuickSettingsHooks` and `PortraitResizeHooks` in the main SystemUI process after the SafeMode gate. Hooks cover portrait renderer width, edit focus, Compose GridStore size publisher, bounds checks, native reorder, selected-panel geometry, pre-edit normalization, Add/Remove bounds, native drop containment, and Samsung DataStore-success tracking. Resize hooks cover tile constraints, drag validation, Multi-SIM resize affordance/interface defaults, and its separate dynamic span persistence.
+- **Latest targeted Add-page correction:** native containment detection now includes `QuickPanelViewModelImpl.canDropOnPanel` and `GridStoreImpl.checkInBound`, in addition to mapped commit/drop/resize frames. Only the exact origin-anchored four-column container is widened when the proposed tile fits.
+- **Dynamic tile preservation:** production `GridLayout` and `QSPanelItemAdapter` preserve the separately stored Multi-SIM span during panel normalization. Host and Android unit tests cover this case.
+- **Workflow cleanup:** the old duplicate `QS Lab and Android Build` push workflow was retired/no-op'd; its active duplicate run was cancelled by its existing concurrency group. Its host tests had passed before cancellation. The intended release workflow includes all QS Lab checks, Android release unit tests, build, signature and manifest checks, and verifies both behavior-hook classes are in DEX.
+- **Verification:** final release run `51853473661` for this exact HEAD has passed the host regression step. At this checkpoint Android `testReleaseUnitTest assembleRelease` is still in progress; signing and artifact upload have not started. The earlier candidate build on `fcc7cf8` compiled but was cancelled during signing when the final Add-page correction superseded it; no artifact from that candidate was published.
+- **Available-page limitation:** the common `SpannableGridKt` renderer is widened and logs when the Add/available page calls it; mapped native Add pre-check/commit bounds and optional Remove paths are widened. A distinct available-page renderer/state store is not independently mapped. Issue 3 remains provisional until runtime logs confirm the page uses the shared renderer and Add/Remove succeed on-device.
+- **Current bug status:** resize IMPLEMENTED / DEVICE TEST PENDING; columns 5–8 IMPLEMENTED / DEVICE TEST PENDING; available tiles/Add/Remove PARTIALLY INTEGRATED / DEVICE PATH CONFIRMATION PENDING. No issue is marked fixed.
+- **Next action:** complete run `51853473661`; if it succeeds, verify and provide its APK + SHA-256. Then user tests the candidate on the target phone. Update this block with the final run/artifact result before closing this task.
 
 ## Latest Update — 2026-12-26
 
@@ -28,13 +29,12 @@
 ## Current State
 
 - **Updated:** 2026-12-26
-- **Reference branch:** `main` preserved; no changes made.
-- **Integration branch:** `qs-fixes-staging`, HEAD `ef417201c79d51c99bda047d1166c4a2d302cfc3`.
-- **Target branch:** `rework`, still at clean baseline `c205c4b0669f131c1564e7233bbd3a6c1b912cfe`.
-- **Implementation:** portrait grid/editor and resize hooks are committed on staging; native available-page path has shared-renderer and Add/Remove bounds integration but still requires runtime confirmation.
-- **Build pipeline:** final workflow updated to require behavior hook classes. No build has run on staging; only one build is intended after merge.
-- **Next artifact:** `0.7.0-qs-test` / version code 21, subject to successful final CI and actual phone-side validation.
-- **Status:** GITHUB SOURCE IMPLEMENTATION STAGED / SOURCE REVIEW IN PROGRESS / NO BUILD YET / DEVICE TEST PENDING
+- **Reference:** `main` preserved and unchanged.
+- **Active branch:** `rework`, HEAD `c0d5581a58080ecd705774496e5db546449e66fb`.
+- **Implementation:** real portrait grid/editor and resize hooks integrated; available-page shared renderer and Add/Remove bounds included, but distinct page path still requires device/runtime confirmation.
+- **CI:** host regression step passed; final release run `51853473661` is currently in Android release unit tests / APK assembly. No artifact from the final source commit yet.
+- **Expected APK:** `0.7.0-qs-test` / versionCode 21, only if final workflow succeeds.
+- **Status:** GITHUB IMPLEMENTATION MERGED / HOST TESTS PASS / RELEASE BUILD IN PROGRESS / DEVICE TEST PENDING
 
 ## Goal
 
