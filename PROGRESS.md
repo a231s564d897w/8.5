@@ -5,13 +5,13 @@
 ## Latest Update — 2026-12-26
 
 - **Branch:** `rework`
-- **Latest verified code/workflow commit:** `a78da5cd1d3a14f0e78ea339649fca6c068c926d`
-- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab and CI established; Phase 3 — Minimal module foundation starting.
-- **Completed:** Added the host QS Lab, source audit, CI workflow, and SDK setup correction. Progress documentation is top-first; docs-only changes are excluded from CI triggers.
-- **Tests:** Local: 24 Python tests and 3 Java assertions passed. GitHub Actions run `51840342947`: QS contract job passed; Android SDK setup passed; `./gradlew clean testDebugUnitTest assembleDebug` passed.
-- **Failure corrected:** Initial SDK action attempted obsolete package `tools`; switching to setup-android v4 with `platform-tools` resolved setup.
-- **Verification boundary:** This is a successful build of the original upstream scaffold. No new QS hook has been implemented, and no LSPosed/SystemUI runtime or device test has been run.
-- **Next action:** Replace the tablet-oriented entry point, preferences, and preview-heavy settings app with the minimal 4–8 portrait-column foundation; then add production geometry code shared with the QS Lab.
+- **Latest reduced source commit under CI:** `a02b610812a89b4629d092b432e64de7427dd0ad`
+- **Phase:** 1 — Source audit complete; Phase 2 — QS Lab/CI complete; Phase 3 — Minimal module foundation implemented.
+- **Completed:** Removed the tablet-only source cluster, tablet artwork, Korean strings/README, preview/Material settings dependencies, and promo metadata. Replaced the settings activity with a small native 4–8 portrait selector and confirmed SystemUI restart. Rewrote the entry point, preference bridge, class constants, minimal logger, manifest/resources, privacy and build/test docs. Kept SafeMode and the GPL/Gradle/Xposed foundation.
+- **Shared production logic:** Added the pure-Java GridColumns width clamp. QS Lab now compiles that production file for its Java assertions; Android JUnit tests also target it.
+- **Tests:** Local isolated lab run passed 29 Python tests and 9 Java assertions against a copied production GridColumns source. GitHub Actions run `51840971179`: host QS/privacy job passed against the branch source; Android Gradle build is still running.
+- **Test boundary:** No renderer, GridStore, edit, resize, available-tile, or persistence hooks are implemented yet. No successful Gradle result for the reduced foundation has been recorded yet; no LSPosed/device test.
+- **Next action:** Verify run `51840971179`; fix any build issue, then implement the production grid geometry engine and make QS Lab exercise the same Java code.
 
 ## Current State
 
@@ -148,4 +148,15 @@ Before relying on this file, compare its latest edit commit with the current bra
 - The workflow's path filters mean changes to PROGRESS.md alone do not start builds.
 - The Android pass verifies the untouched upstream scaffold only; no focused Quick Settings hook or device behavior has been implemented/tested.
 - Next action: begin the minimal app/entry-point foundation and remove the upstream tablet feature cluster in dependency-safe batches.
+
+
+
+### 2026-12-26 — Minimal module foundation and upstream cleanup
+- Replaced the tablet entry point and app settings with a minimal foundation: single portrait column setting (4–8), read-only XSharedPreferences bridge, main SystemUI process gate, crash-loop guard, and explicit-confirmation SystemUI restart.
+- Removed the isolated tablet-only Java feature cluster, tablet screenshots, Korean translation files, promo metadata, old preview/icon resources, and Material dependency. Kept the license, wrapper, build scaffold, Xposed metadata, SafeMode, and privacy boundary.
+- Added production `GridColumns.java` and JUnit/host tests. The QS Lab now compiles the production Java width clamp directly.
+- Updated public documentation without a device model or personal diagnostics.
+- Local lab: 29 Python tests and 9 Java assertions passed in the isolated workspace. GitHub Actions run `51840971179` host job passed on branch sources; Android Gradle job pending at checkpoint time.
+- No core QS hooks have been implemented or device-tested.
+- Next action: complete Gradle build validation, then implement/test renderer, edit-focus, and GridStore geometry as shared production logic.
 
