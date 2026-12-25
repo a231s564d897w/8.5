@@ -4,9 +4,27 @@ on:
   push:
     branches:
       - rework
+    paths:
+      - '.github/workflows/qs-lab.yml'
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'tools/qs-lab/**'
   pull_request:
     branches:
       - rework
+    paths:
+      - '.github/workflows/qs-lab.yml'
+      - 'app/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'tools/qs-lab/**'
   workflow_dispatch:
 
 permissions:
