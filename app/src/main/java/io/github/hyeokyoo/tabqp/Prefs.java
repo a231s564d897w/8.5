@@ -1,54 +1,43 @@
 package io.github.hyeokyoo.tabqp;
 
-import android.os.SystemClock;
-
 import de.robv.android.xposed.XSharedPreferences;
 
-/** Read-only SystemUI access to the single user preference via LSPosed/Vector sharing. */
+/**
+ * Read-only SystemUI snapshot of the portrait grid preference.
+ *
+ * Settings changes are intentionally applied only after the user restarts SystemUI.
+ * Re-reading XSharedPreferences on a hot timer allowed the selected width to change
+ * halfway through one edit/persistence transaction while the runtime coordinate marker
+ * still described the previous width.
+ */
 final class Prefs {
     static final String PKG = "io.github.hyeokyoo.tabqp";
     static final String NAME = "tabqp_prefs";
     static final String KEY_PORTRAIT_COLUMNS = "portrait_columns";
 
-    private static final long RELOAD_INTERVAL_MS = 250L;
-    private static volatile XSharedPreferences shared;
-    private static volatile long lastReloadAt;
-
-    private static XSharedPreferences preferences() {
-        XSharedPreferences current = shared;
-        if (current == null) {
-            synchronized (Prefs.class) {
-                current = shared;
-                if (current == null) {
-                    current = new XSharedPreferences(PKG, NAME);
-                    current.makeWorldReadable();
-                    current.reload();
-                    shared = current;
-                    lastReloadAt = SystemClock.uptimeMillis();
-                }
-            }
-            return current;
-        }
-
-        long now = SystemClock.uptimeMillis();
-        if (now - lastReloadAt >= RELOAD_INTERVAL_MS) {
-            lastReloadAt = now;
-            try {
-                if (current.hasFileChanged()) current.reload();
-            } catch (Throwable ignored) {
-                // Retain the last successfully loaded preference snapshot.
-            }
-        }
-        return current;
-    }
+    private static volatile boolean loaded;
+    private static volatile int portraitColumns = GridColumns.DEFAULT;
 
     static int portraitColumns() {
-        try {
-            return GridColumns.clamp(
-                    preferences().getInt(KEY_PORTRAIT_COLUMNS, GridColumns.DEFAULT));
-        } catch (Throwable t) {
-            return GridColumns.DEFAULT;
+        if (!loaded) {
+            synchronized (Prefs.class) {
+                if (!loaded) {
+                    int value = GridColumns.DEFAULT;
+                    try {
+                        XSharedPreferences preferences = new XSharedPreferences(PKG, NAME);
+                        preferences.makeWorldReadable();
+                        preferences.reload();
+                        value = GridColumns.clamp(
+                                preferences.getInt(KEY_PORTRAIT_COLUMNS, GridColumns.DEFAULT));
+                    } catch (Throwable ignored) {
+                        value = GridColumns.DEFAULT;
+                    }
+                    portraitColumns = value;
+                    loaded = true;
+                }
+            }
         }
+        return portraitColumns;
     }
 
     private Prefs() {}
