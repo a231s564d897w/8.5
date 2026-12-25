@@ -82,9 +82,14 @@ jobs:
           # branch's test APKs. Pin its source commit and Git blob IDs.
           mkdir -p "$RUNNER_TEMP/qs-signing"
           KEY_URL="https://raw.githubusercontent.com/a231s564d897w/8.5/$SIGNING_SOURCE_COMMIT/ci/signing"
+          # raw.githubusercontent.com can briefly return 5xx while serving pinned
+          # historical files. Retry transient transport/server failures; blob hashes
+          # below still fail closed if the downloaded content is not exact.
           curl --fail --silent --show-error --location \
+            --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
             "$KEY_URL/aosp-testkey.pk8" -o "$RUNNER_TEMP/qs-signing/testkey.pk8"
           curl --fail --silent --show-error --location \
+            --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
             "$KEY_URL/aosp-testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
 
           ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.pk8")"
