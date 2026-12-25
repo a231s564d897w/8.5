@@ -65,6 +65,11 @@ final class PortraitQuickSettingsHooks {
 
     private static volatile Object selectedPanelStore;
     private static volatile Object liveGridStore;
+    private static volatile Object activeGridSizeFlow;
+    private static final Set<Method> GRID_SIZE_WRITERS_HOOKED = new HashSet<>();
+    private static final Set<String> GRID_SIZE_WRITER_CALLERS_LOGGED = new HashSet<>();
+    private static volatile boolean gridSizeFlowWriterLogged;
+    private static volatile boolean staleGridStoreLogged;
     private static volatile QSPanelItemAdapter panelAdapter;
     private static volatile GridTileDataAdapter gridTileDataAdapter;
     private static volatile int runtimeColumns = GridColumns.DEFAULT;
@@ -424,6 +429,7 @@ final class PortraitQuickSettingsHooks {
             }
             liveGridStore = grid;
             selectedPanelStore = panel;
+            registerGridSizeFlow(grid);
             ensureAdapter(loader);
         } catch (Throwable t) {
             Util.log("scene store capture skipped: " + t);
@@ -492,6 +498,161 @@ final class PortraitQuickSettingsHooks {
         Util.log("portrait measured GridStore publisher hooks installed: " + count);
     }
 
+    /**
+     * GridStoreImpl._currentGridSize is a MutableStateFlow. The generated Compose
+     * callback is not its only writer; Samsung's load/packing callbacks publish the
+     * stock four-column measurement directly. Hook the concrete flow implementation
+     * and constrain writes only when the receiver is the active portrait GridStore's
+     * own flow.
+     */
+    private static void registerGridSizeFlow(Object gridStore) {
+        if (gridStore == null || !GRID_STORE.equals(gridStore.getClass().getName())) return;
+        try {
+            Object state = XposedHelpers.getObjectField(gridStore, "_currentGridSize");
+            if (state == null) throw new IllegalStateException("GridStoreImpl._currentGridSize is null");
+            activeGridSizeFlow = state;
+            hookGridSizeFlowWriters(state.getClass());
+        } catch (Throwable t) {
+            Util.log("GridStore MutableStateFlow registration skipped: " + t);
+        }
+    }
+
+    private static void hookGridSizeFlowWriters(Class<?> flowClass) {
+        int count = 0;
+        for (Class<?> current = flowClass; current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                Class<?>[] p = method.getParameterTypes();
+                final int valueIndex;
+                if (("setValue".equals(method.getName()) || "tryEmit".equals(method.getName()))
+                        && p.length == 1 && p[0] == Object.class) {
+                    valueIndex = 0;
+                } else if ("compareAndSet".equals(method.getName())
+                        && p.length == 2 && p[0] == Object.class && p[1] == Object.class) {
+                    valueIndex = 1;
+                } else {
+                    continue;
+                }
+
+                synchronized (GRID_SIZE_WRITERS_HOOKED) {
+                    if (!GRID_SIZE_WRITERS_HOOKED.add(method)) continue;
+                }
+                try {
+                    method.setAccessible(true);
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            if (param.thisObject != activeGridSizeFlow
+                                    || !isActivePortraitGridStore(liveGridStore)
+                                    || !(param.args[valueIndex] instanceof Object)) {
+                                return;
+                            }
+                            Object value = param.args[valueIndex];
+                            if (value == null
+                                    || !"androidx.compose.ui.unit.IntSize".equals(value.getClass().getName())) {
+                                return;
+                            }
+
+                            try {
+                                long packed = XposedHelpers.getLongField(value, "packedValue");
+                                int oldColumns = (int) (packed >> 32);
+                                int rows = (int) packed;
+                                int selected = Prefs.portraitColumns();
+                                if (rows < 1 || rows > 64
+                                        || selected < GridColumns.MIN || selected > GridColumns.MAX
+                                        || oldColumns == selected) {
+                                    return;
+                                }
+
+                                Object corrected = intSizeBox.invoke(null, pack(selected, rows));
+                                param.args[valueIndex] = corrected;
+                                param.setObjectExtra("tabqp_grid_size_write", new Object[]{
+                                        oldColumns, selected, rows, findGridSizeWriterCaller()
+                                });
+                            } catch (Throwable t) {
+                                Util.log("GridStore MutableStateFlow write correction skipped: " + t);
+                            }
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            Object extra = param.getObjectExtra("tabqp_grid_size_write");
+                            if (!(extra instanceof Object[]) || param.getThrowable() != null) return;
+                            Object[] details = (Object[]) extra;
+                            try {
+                                Object current = XposedHelpers.callMethod(param.thisObject, "getValue");
+                                long packed = XposedHelpers.getLongField(current, "packedValue");
+                                int actualColumns = (int) (packed >> 32);
+                                int selected = (Integer) details[1];
+                                if (actualColumns != selected) return;
+
+                                String caller = String.valueOf(details[3]);
+                                String key = caller + "|" + details[0] + "->" + selected;
+                                synchronized (GRID_SIZE_WRITER_CALLERS_LOGGED) {
+                                    if (!GRID_SIZE_WRITER_CALLERS_LOGGED.add(key)) return;
+                                }
+                                Util.log("GridStore._currentGridSize writer corrected "
+                                        + details[0] + " -> " + selected + " columns via " + caller);
+                            } catch (Throwable t) {
+                                Util.log("GridStore MutableStateFlow correction verification skipped: " + t);
+                            }
+                        }
+                    });
+                    count++;
+                } catch (Throwable t) {
+                    Util.log("GridStore MutableStateFlow writer hook failed for "
+                            + method.getName() + ": " + t);
+                }
+            }
+        }
+
+        if (count > 0 && !gridSizeFlowWriterLogged) {
+            gridSizeFlowWriterLogged = true;
+            Util.log("GridStore MutableStateFlow write hooks installed: " + count
+                    + " (setValue/tryEmit/compareAndSet)");
+        } else if (count == 0 && !gridSizeFlowWriterLogged) {
+            Util.log("GridStore MutableStateFlow exposes no supported write methods: "
+                    + flowClass.getName());
+        }
+    }
+
+    private static String findGridSizeWriterCaller() {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            String className = frame.getClassName();
+            if (className.startsWith("com.android.systemui.samsung.quicksetting.")
+                    && !className.equals(PortraitQuickSettingsHooks.class.getName())) {
+                return className + "#" + frame.getMethodName();
+            }
+        }
+        return "unresolved";
+    }
+
+    private static boolean isActivePortraitGridStore(Object gridStore) {
+        if (!isPortrait() || gridStore == null || gridStore != liveGridStore
+                || !GRID_STORE.equals(gridStore.getClass().getName())) {
+            return false;
+        }
+
+        Object activePanel = selectedPanelStore;
+        if (activePanel == null || !PANEL_STORE.equals(activePanel.getClass().getName())) {
+            return false;
+        }
+
+        try {
+            Object owner = XposedHelpers.getObjectField(gridStore, "panelItemStore");
+            if (owner != activePanel) return false;
+            Object screenState = XposedHelpers.getObjectField(activePanel, "_currentScreenType");
+            Object screen = XposedHelpers.callMethod(screenState, "getValue");
+            return !"LANDSCAPE".equals(String.valueOf(screen));
+        } catch (Throwable t) {
+            if (!staleGridStoreLogged) {
+                staleGridStoreLogged = true;
+                Util.log("GridStore ownership validation failed closed: " + t);
+            }
+            return false;
+        }
+    }
+
     private static void hookGridStoreBounds(ClassLoader loader) throws Exception {
         Class<?> gridStore = XposedHelpers.findClass(GRID_STORE, loader);
         Class<?> panelStore = XposedHelpers.findClass(PANEL_STORE, loader);
@@ -511,6 +672,7 @@ final class PortraitQuickSettingsHooks {
                     Object panel = param.args[0];
                     liveGridStore = param.thisObject;
                     selectedPanelStore = panel;
+                    registerGridSizeFlow(param.thisObject);
                     syncGridStoreWidth(param.thisObject, Prefs.portraitColumns());
                     Object state = XposedHelpers.getObjectField(param.thisObject, "_currentGridSize");
                     Object size = XposedHelpers.callMethod(state, "getValue");
@@ -588,12 +750,16 @@ final class PortraitQuickSettingsHooks {
 
                     param.args[1] = columns;
                     Object store = liveGridStore;
-                    if (store != null) {
+                    if (isActivePortraitGridStore(store)) {
                         try {
                             setGridStoreSize(store, columns, rows);
                         } catch (Throwable t) {
                             Util.log("native reorder GridStore sync skipped: " + t);
                         }
+                    } else if (!staleGridStoreLogged) {
+                        staleGridStoreLogged = true;
+                        Util.log("native reorder skipped GridStore sync: captured store does not belong "
+                                + "to the active portrait PanelItemStore");
                     }
 
                     if (!reorderLogged) {
@@ -732,6 +898,7 @@ final class PortraitQuickSettingsHooks {
                                 && PANEL_STORE.equals(panel.getClass().getName())) {
                             liveGridStore = grid;
                             selectedPanelStore = panel;
+                            registerGridSizeFlow(grid);
                             ensureAdapter(loader);
                             syncGridStoreWidth(grid, Prefs.portraitColumns());
 
