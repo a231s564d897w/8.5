@@ -128,7 +128,7 @@ final class PortraitResizeHooks {
         // resizeConstraints() is invoked by this R8 callback. Deoptimize the caller before
         // hooking the GridTileItem interface default, otherwise ART can retain an inlined 4x1 result.
         deoptimizeCaller(loader,
-                Stock.QS + "ui.base.spannablegrid.ResizeHandleKt$ExternalSyntheticLambda4", "invoke");
+                Stock.QS + "ui.base.spannablegrid.ResizeHandleKt" + "$" + "$ExternalSyntheticLambda4", "invoke");
 
         Set<Method> hooked = new HashSet<>();
         int count = 0;
@@ -319,7 +319,7 @@ final class PortraitResizeHooks {
         // This R8 lambda contains the isResizeEnabled() call and its if-eqz branch.
         // Deoptimize it so the interface-default method hook cannot be bypassed by inlining.
         deoptimizeCaller(loader,
-                Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt$ExternalSyntheticLambda3", "invoke");
+                Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt" + "$" + "$ExternalSyntheticLambda3", "invoke");
 
         // DEX-verified contract:
         // f$2 is editMode; f$3 and f$11 are AnimationState objects. The actual early
