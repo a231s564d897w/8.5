@@ -1,5 +1,20 @@
 # Project Progress
 
+## Latest Update — 2026-12-26 — Build A passed and signed stability APK verified
+
+- **Build A source commit:** `aa33eeab4143a41e893332228fdc71e8a1a188bf` on `qs-fixes-2-staging`.
+- **SystemUI DEX chain:** `QuickSettingSceneViewModel$commitDataChanged$1.invokeSuspend` reads `qsPanelItems`, excludes only `QuickControlBar` and `MultiSIMPreferred`, then calls `SaveEventCoordinatorImpl.saveTiles`. It has no 4-column bounds/containment filter. `PanelItemStoreImpl.updateQsPanelItems(List)` only writes its supplied list to the StateFlow. `mapNotNullQsPanelItems(Function1)` filters null mapping outputs before calling that setter.
+- **Build A diagnostics:** the setter hook snapshots the actual existing list and checks the StateFlow value after update. It logs count reductions and disappearances of QuickTileBox / x=4 / width>4 items, including id/spec/geometry and caller stack. The DEX-mapped commitDataChanged save boundary separately compares the live panel against the exact list passed to saveTiles, exempting only the two confirmed Samsung filters. The deleteItem hook logs its accepted target; the resulting async item removal is confirmed by the store-setter observer.
+- **GridStore proof:** after a StateFlow write is changed from stock width 4 to selected width, readback now emits one explicit positive verification line. QuickTileBox portrait spans remain capped at stock four; automatic full-width widening is not enabled.
+- **Feature isolation:** the Available Tiles row-major input repacker/helper/tests are removed from this build; the existing Available Tiles renderer scope is retained. Multi-SIM resize-limit/affordance changes are not part of Build A. Build B and Build C remain deferred.
+- **CI run 20:** [completed successfully](https://github.com/a231s564d897w/8.5/actions/runs/51900975068) at `aa33eeab4143a41e893332228fdc71e8a1a188bf`. QS Lab host checks, `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease`, signing, and artifact upload passed.
+- **Artifact:** `qs-grid-rework-test-aa33eeab4143a41e893332228fdc71e8a1a188bf`; GitHub artifact ID `17893204817`; artifact SHA-256 `4a52c74d95b9ef9faf818d1572fde8b929efd974910b5df59c161195f9e0fedc`.
+- **Signed APK:** SHA-256 `95d656bcc2b314c66f135ec90fbe6367980d4d635eae99c8dccc70f9e52d83ae`; size 119,437 bytes. The extracted APK hash matches its included checksum. The build metadata records the fixed AOSP development certificate SHA-256 `a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc`.
+- **Device pass criterion:** one ordinary single-span tile placed at x=4 must drag/reorder, save, survive edit exit, and survive SystemUI restart without any DROP logs. No device installation or runtime test has occurred yet.
+- **Repository:** `main` and `rework` remain untouched; no merge has occurred.
+- **Status:** DEX AUDIT / BUILD A SOURCE / HOST TESTS / GRADLE TESTS / RELEASE BUILD / SIGNING / ARTIFACT = PASSED. DEVICE RUNTIME = PENDING.
+
+
 ## Latest Update — 2026-12-26 — Build A stability/eviction isolation prepared for CI
 
 - **DEX call-chain result:** `QuickSettingSceneViewModel$commitDataChanged$1.invokeSuspend` reads the current `qsPanelItems`, filters only `QuickControlBar` and `MultiSIMPreferred`, then passes the remaining list to `SaveEventCoordinatorImpl.saveTiles`. It contains no four-column bounds validation. `PanelItemStoreImpl.updateQsPanelItems(List)` itself only writes the supplied list to its StateFlow.
