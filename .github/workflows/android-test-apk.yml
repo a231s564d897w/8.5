@@ -208,7 +208,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; exact f\\$17 early Boolean gate plus GridTileItem.isResizeEnabled()/ResizeHandle path for Multi-SIM; inherited selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; exact f\$17 early Boolean gate plus GridTileItem.isResizeEnabled()/ResizeHandle path for Multi-SIM; inherited selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
