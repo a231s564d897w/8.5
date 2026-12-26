@@ -180,15 +180,17 @@ jobs:
           Registration remains active before a List is available; readCurrentPanelItems also falls
           back to the flattened qsPanelItems ReadonlyStateFlow. Every real list decrease emits an
           identity diff with before/after tile IDs and coordinates; growth is never labeled a drop.
-          saveTiles compares persisted GridTileData type|spec identities, including QuickTileBox.
+          saveTiles compares persisted GridTileData type|spec identities, including populated QuickTileBox.
+          Every empty QuickTileBox outer QSPanelItem is removed from the portrait selected list at
+          load, updateQsPanelItems, edit entry/exit, commitDataChanged completion, and save boundaries;
+          this prevents the empty wrapper from occupying or repacking parent-grid cells. Populated
+          boxes retain native behavior. TILE_BOX_MUTATION reports before/after full-list IDs and x,y,w,h.
           AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
           QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
-          QuickTileBox is forced hidden only when empty in portrait; populated boxes retain native
-          visibility and report their actual position/overlaps.
-          MultiSimPreferredBar uses captured edit-mode State and the native
-          GridTileItem.isResizeEnabled() gate before ResizeHandleKt.ResizeHandle-*.
-          The animation State and other captured State are never mutated. Its inherited resize
-          maximum follows selected portrait columns while default span stays 4x1.
+          MultiSimPreferredBar's exact f\$17 State<Boolean> true return is scoped false before its
+          if-nez skip branch, allowing GridTileItem.isResizeEnabled() and ResizeHandle to run.
+          No captured State is mutated. Its inherited resize maximum follows selected portrait
+          columns, and current geometry is read from the QSPanelItem wrapper.
           Application/caller diagnostics remain fixed; GridStore 5x5/5x10 writes are unchanged.
           Hooks remain portrait-only; landscape remains stock. Device runtime verification pending.
           EOF
@@ -204,7 +206,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: nested outer/inner StateFlow observer with flattened readonly fallback, shrink-only tile identity diff and saveTiles type/spec comparison, empty QuickTileBox portrait suppression plus position/overlap and Available Tiles identity probes, selected-column Available Tiles renderer with sentinel preservation, captured edit-mode State scoped to the native GridTileItem.isResizeEnabled() gate for Multi-SIM, inherited selected-column resize maximum with 4x1 default span, Application/caller probe corrections; portrait-only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; exact f\\$17 early Boolean gate plus GridTileItem.isResizeEnabled()/ResizeHandle path for Multi-SIM; inherited selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

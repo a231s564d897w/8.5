@@ -214,6 +214,7 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         base = repo_root / "app/src/main/java/io/github/hyeokyoo/tabqp"
         cls.qs = (base / "PortraitQuickSettingsHooks.java").read_text()
         cls.resize = (base / "PortraitResizeHooks.java").read_text()
+        cls.adapter = (base / "QSPanelItemAdapter.java").read_text()
         cls.main = (base / "MainHook.java").read_text()
 
     def test_panel_item_observer_tracks_outer_and_inner_stateflows_without_initial_list(self):
@@ -239,14 +240,21 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('activePanelItemsListFlow = nextInnerFlow;', self.qs)
         self.assertIn('logTileDropTransition("innerStateFlow/"', self.qs)
 
-    def test_multi_sim_uses_real_native_predicate_and_captured_edit_mode_state(self):
+    def test_multi_sim_uses_actual_f17_early_gate_then_native_predicate(self):
         self.assertIn('getObjectField(param.thisObject, "f$2")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$3")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
+        self.assertIn('getObjectField(param.thisObject, "f$17")', self.resize)
+        self.assertIn("ensureMultiSimPreHandleGateHook(preHandleGateState)", self.resize)
+        self.assertIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
+        self.assertIn("MULTISIM_PRE_RESIZE_GATE:", self.resize)
+        self.assertIn("branch=if-nez-skips-ResizeHandle-when-true", self.resize)
         self.assertIn("GridTileItem.isResizeEnabled()", self.resize)
         self.assertIn('"MULTISIM_PREDICATE: tile=MultiSimPreferredBar native="', self.resize)
         self.assertIn("param.setResult(Boolean.TRUE);", self.resize)
         self.assertIn("Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())", self.resize)
+        self.assertIn("findPanelItemSpan", self.resize)
+        self.assertIn("int maxWidth = multiSimTile ? columns", self.resize)
         self.assertNotIn("MULTISIM_FORCED_FALSE_STATE", self.resize)
         self.assertNotIn("ensureMultiSimStateGetterHook", self.resize)
 
@@ -265,6 +273,33 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('logOnce("available-applied-"', self.qs)
         self.assertIn('logOnce("available-snapshot-"', self.qs)
 
+    def test_empty_quick_tile_box_is_removed_from_portrait_parent_layout(self):
+        for token in (
+            "filterEmptyQuickTileBoxes",
+            "cleanupEmptyQuickTileBox",
+            "updateQsPanelItems/filter-empty",
+            "setEditMode(false)",
+            "commitDataChanged/completed",
+            "saveTiles/filter-empty",
+            "TILE_BOX_CLEANUP",
+        ):
+            self.assertIn(token, self.qs)
+        self.assertIn("quickTileBoxInnerCount(item) == 0", self.qs)
+        self.assertIn("findQuickTileBoxWrapper(actual)", self.qs)
+
+    def test_empty_quick_tile_box_never_expands_from_four_to_selected_width(self):
+        self.assertIn("isQuickTileBoxKnownEmpty", self.adapter)
+        self.assertIn("fixedWidth = portrait && quickTileBoxKnownEmpty", self.adapter)
+        self.assertIn("instanceof Collection", self.adapter)
+        self.assertIn("if (box == null || quickTileBoxInnerCount(box) <= 0) return false;", self.qs)
+
+    def test_quick_tile_box_geometry_mutations_include_full_list_ids_and_spans(self):
+        self.assertIn("TILE_BOX_MUTATION: source=", self.qs)
+        self.assertIn("beforeItems=", self.qs)
+        self.assertIn("afterItems=", self.qs)
+        self.assertIn("commitMutationSource", self.qs)
+        self.assertIn("saveTiles/filter-empty", self.qs)
+
     def test_empty_quick_tile_box_native_show_result_is_forced_false(self):
         self.assertIn("if (innerCount == 0)", self.qs)
         self.assertIn("param.setResult(Boolean.FALSE);", self.qs)
@@ -276,7 +311,8 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertNotIn("findRemovedSaveItems(", self.qs)
 
     def test_tile_drop_probe_only_reports_actual_list_decreases(self):
-        self.assertIn("after.size() >= before.size()) return;", self.qs)
+        self.assertIn("afterRealTiles.size() >= beforeRealTiles.size()) return;", self.qs)
+        self.assertIn("withoutEmptyQuickTileBoxes", self.qs)
         self.assertIn("beforeItems=", self.qs)
         self.assertIn("afterItems=", self.qs)
         self.assertNotIn("boolean protectedChange", self.qs)
@@ -304,7 +340,8 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
     def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
         self.assertIn("captured edit-mode State", workflow)
-        self.assertIn("GridTileItem.isResizeEnabled() gate", workflow)
+        self.assertIn("f\\$17 early Boolean gate", workflow)
+        self.assertIn("GridTileItem.isResizeEnabled() predicate", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)
 

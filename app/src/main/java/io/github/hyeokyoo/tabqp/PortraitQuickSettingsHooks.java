@@ -1004,7 +1004,9 @@ final class PortraitQuickSettingsHooks {
         if (original == null || !isPortraitPanelStoreScreen() || param.args == null
                 || param.args.length < 2 || !(param.args[1] instanceof List) || panelAdapter == null) return;
         List<?> filtered = (List<?>) param.args[1];
-        if (original.size() <= filtered.size()) return;
+        List<?> loadSource = filterEmptyQuickTileBoxes(original);
+        boolean removedEmptyBox = loadSource != original;
+        if (original.size() <= filtered.size() && !removedEmptyBox) return;
 
         int columns = Prefs.portraitColumns();
         if (columns < GridColumns.MIN || columns > GridColumns.MAX) return;
@@ -1020,11 +1022,15 @@ final class PortraitQuickSettingsHooks {
                 if ((long) x + width <= columns) validRejected++;
             }
 
-            List<?> normalized = panelAdapter.normalize(original, columns, columns, true,
+            List<?> normalized = panelAdapter.normalize(loadSource, columns, columns, true,
                     PortraitResizeHooks.readMultiSimSpanWidth(columns));
+            if (removedEmptyBox) {
+                logQuickTileBoxGeometryMutation("LoadEventCoordinator/restore-empty-filter",
+                        original, loadSource);
+            }
             int adjustedInBounds = 0;
-            for (int i = 0; i < Math.min(original.size(), normalized.size()); i++) {
-                Object before = original.get(i);
+            for (int i = 0; i < Math.min(loadSource.size(), normalized.size()); i++) {
+                Object before = loadSource.get(i);
                 Object after = normalized.get(i);
                 long oldOffset = XposedHelpers.getLongField(before, "spanOffset");
                 long newOffset = XposedHelpers.getLongField(after, "spanOffset");
@@ -1243,6 +1249,15 @@ final class PortraitQuickSettingsHooks {
                 try {
                     List<?> before = new ArrayList<>(readCurrentPanelItems(param.thisObject));
                     List<?> incoming = (List<?>) param.args[0];
+                    if (param.thisObject == selectedPanelStore && isPortraitPanelStoreScreen()) {
+                        List<?> withoutEmptyBox = filterEmptyQuickTileBoxes(incoming);
+                        if (withoutEmptyBox != incoming) {
+                            logQuickTileBoxGeometryMutation(
+                                    "updateQsPanelItems/filter-empty", incoming, withoutEmptyBox);
+                            param.args[0] = withoutEmptyBox;
+                            incoming = withoutEmptyBox;
+                        }
+                    }
                     param.setObjectExtra("qsgrid_update_before", before);
                     logTileDropTransition("updateQsPanelItems", before, incoming);
                     if (param.thisObject == selectedPanelStore) {
@@ -1298,6 +1313,9 @@ final class PortraitQuickSettingsHooks {
                     try {
                         List<?> actual = readCurrentPanelItems(param.thisObject);
                         logTileDropTransition("updateQsPanelItems", (List<?>) before, actual);
+                        logQuickTileBoxGeometryMutation(
+                                commitMutationSource("updateQsPanelItems"),
+                                (List<?>) before, actual);
                         recordQuickTileBoxTransition((List<?>) before, actual);
                     } catch (Throwable t) {
                         logOnce("update-panel-after",
@@ -1463,6 +1481,9 @@ final class PortraitQuickSettingsHooks {
                 }
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.getThrowable() == null && !isCoroutineSuspended(param.getResult())) {
+                        cleanupEmptyQuickTileBox("commitDataChanged/completed", selectedPanelStore);
+                    }
                     Object old = param.getObjectExtra("qsgrid_commit_depth");
                     if (old instanceof Integer) {
                         if ((Integer) old == 0) COMMIT_DATA_CHANGED_DEPTH.remove();
@@ -1496,6 +1517,7 @@ final class PortraitQuickSettingsHooks {
                         registerPanelItemListFlow(store);
                         portraitEditing = true;
                         ensureAdapter(loader);
+                        cleanupEmptyQuickTileBox("setEditMode(true)", store);
                         normalizeBeforeEdit(store);
                     } catch (Throwable t) {
                         portraitEditing = false;
@@ -1503,6 +1525,14 @@ final class PortraitQuickSettingsHooks {
                     }
                 } else {
                     portraitEditing = false;
+                }
+            }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (isPortrait() && param.args != null && param.args.length == 1
+                        && Boolean.FALSE.equals(param.args[0])) {
+                    cleanupEmptyQuickTileBox("setEditMode(false)", selectedPanelStore);
                 }
             }
         });
@@ -1880,6 +1910,19 @@ final class PortraitQuickSettingsHooks {
                 continuationImpl, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
+                        if (isPortrait() && param.args != null && param.args.length > 1
+                                && "PORTRAIT".equals(String.valueOf(param.args[0]))) {
+                            cleanupEmptyQuickTileBox("saveTiles/before", selectedPanelStore);
+                            if (param.args[1] instanceof List) {
+                                List<?> original = (List<?>) param.args[1];
+                                List<?> filtered = filterEmptyQuickTileBoxes(original);
+                                if (filtered != original) {
+                                    logQuickTileBoxGeometryMutation(
+                                            "saveTiles/filter-empty", original, filtered);
+                                    param.args[1] = filtered;
+                                }
+                            }
+                        }
                         queueSave(param.args[0], param.args[1]);
                     }
                 });
@@ -2129,10 +2172,13 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static void logTileDropTransition(String source, List<?> before, List<?> after) {
-        if (before == null || after == null || after.size() >= before.size()) return;
+        if (before == null || after == null) return;
+        List<?> beforeRealTiles = withoutEmptyQuickTileBoxes(before);
+        List<?> afterRealTiles = withoutEmptyQuickTileBoxes(after);
+        if (afterRealTiles.size() >= beforeRealTiles.size()) return;
 
-        List<SaveItemSnapshot> previous = snapshotSaveItems(before);
-        List<SaveItemSnapshot> current = snapshotSaveItems(after);
+        List<SaveItemSnapshot> previous = snapshotSaveItems(beforeRealTiles);
+        List<SaveItemSnapshot> current = snapshotSaveItems(afterRealTiles);
         List<SaveItemSnapshot> removed = findRemovedSnapshotList(previous, current);
         List<String> removedDetails = new ArrayList<>(removed.size());
         List<String> beforeDetails = new ArrayList<>(previous.size());
@@ -2711,6 +2757,136 @@ final class PortraitQuickSettingsHooks {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static List<?> filterEmptyQuickTileBoxes(List<?> source) {
+        if (source == null || source.isEmpty() || !isPortrait()) return source;
+        ArrayList<Object> kept = null;
+        for (int i = 0; i < source.size(); i++) {
+            Object item = source.get(i);
+            boolean empty = isQuickTileBox(item) && quickTileBoxInnerCount(item) == 0;
+            if (empty) {
+                if (kept == null) {
+                    kept = new ArrayList<>(source.size());
+                    for (int j = 0; j < i; j++) kept.add(source.get(j));
+                }
+            } else if (kept != null) {
+                kept.add(item);
+            }
+        }
+        return kept == null ? source : kept;
+    }
+
+    private static List<?> withoutEmptyQuickTileBoxes(List<?> source) {
+        if (source == null || source.isEmpty()) return source;
+        ArrayList<Object> kept = null;
+        for (int i = 0; i < source.size(); i++) {
+            Object item = source.get(i);
+            boolean empty = isQuickTileBox(item) && quickTileBoxInnerCount(item) == 0;
+            if (empty) {
+                if (kept == null) {
+                    kept = new ArrayList<>(source.size());
+                    for (int j = 0; j < i; j++) kept.add(source.get(j));
+                }
+            } else if (kept != null) {
+                kept.add(item);
+            }
+        }
+        return kept == null ? source : kept;
+    }
+
+    private static void cleanupEmptyQuickTileBox(String source, Object store) {
+        if (store == null || store != selectedPanelStore || !isPortraitPanelStoreScreen()) return;
+        try {
+            List<?> before = readCurrentPanelItems(store);
+            List<?> filtered = filterEmptyQuickTileBoxes(before);
+            if (filtered == before) return;
+            logQuickTileBoxGeometryMutation(source + "/before-write", before, filtered);
+            XposedHelpers.callMethod(store, "updateQsPanelItems", filtered);
+            List<?> actual = readCurrentPanelItems(store);
+            logQuickTileBoxGeometryMutation(source + "/after-write", before, actual);
+            Object remaining = findQuickTileBoxWrapper(actual);
+            if (remaining != null && quickTileBoxInnerCount(remaining) == 0) {
+                Util.log("TILE_BOX_CLEANUP: empty QuickTileBox remained after selected-list write; "
+                        + "source=" + source + " items=" + describePanelItems(actual));
+            } else {
+                Util.log("TILE_BOX_CLEANUP: removed empty QuickTileBox from portrait selected layout; "
+                        + "source=" + source + " remaining=" + actual.size());
+            }
+        } catch (Throwable t) {
+            Util.log("TILE_BOX_CLEANUP failed at " + source + ": " + t);
+        }
+    }
+
+    private static boolean isCoroutineSuspended(Object result) {
+        return coroutineSuspended != null && result == coroutineSuspended;
+    }
+
+    private static String commitMutationSource(String source) {
+        return isCommitDataChangedCall() ? "commitDataChanged/" + source : source;
+    }
+
+    private static String describePanelItems(List<?> items) {
+        List<String> details = new ArrayList<>();
+        for (SaveItemSnapshot snapshot : snapshotSaveItems(items)) {
+            details.add(shortTileDetail(snapshot));
+        }
+        return details.toString();
+    }
+
+    private static void logQuickTileBoxGeometryMutation(
+            String source, List<?> before, List<?> after) {
+        if (before == null || after == null) return;
+        List<SaveItemSnapshot> oldSnapshots = snapshotSaveItems(before);
+        List<SaveItemSnapshot> newSnapshots = snapshotSaveItems(after);
+        SaveItemSnapshot oldBox = findQuickTileBoxSnapshot(oldSnapshots);
+        SaveItemSnapshot newBox = findQuickTileBoxSnapshot(newSnapshots);
+        int oldInner = quickTileBoxInnerCount(findQuickTileBoxWrapper(before));
+        int newInner = quickTileBoxInnerCount(findQuickTileBoxWrapper(after));
+        boolean changed;
+        if (oldBox == null || newBox == null) {
+            changed = oldBox != newBox;
+        } else {
+            changed = !oldBox.key.equals(newBox.key)
+                    || oldBox.x != newBox.x || oldBox.y != newBox.y
+                    || oldBox.width != newBox.width || oldBox.height != newBox.height
+                    || oldInner != newInner;
+        }
+        if (!changed) return;
+        Util.log("TILE_BOX_MUTATION: source=" + source
+                + " beforeQuickTileBox=" + (oldBox == null ? "absent"
+                        : shortTileDetail(oldBox) + ", innerCount=" + oldInner)
+                + " afterQuickTileBox=" + (newBox == null ? "absent"
+                        : shortTileDetail(newBox) + ", innerCount=" + newInner)
+                + " beforeItems=" + describePanelItems(before)
+                + " afterItems=" + describePanelItems(after)
+                + " caller=" + topCallerFrames(1));
+    }
+
+    static int[] findPanelItemSpan(Object tile) {
+        Object store = selectedPanelStore;
+        if (tile == null || store == null || !PANEL_STORE.equals(store.getClass().getName())) return null;
+        try {
+            String wanted = saveItemIdentity(tile);
+            for (Object item : readCurrentPanelItems(store)) {
+                try {
+                    Object candidate = XposedHelpers.getObjectField(item, "gridTileItem");
+                    if (candidate != tile && (candidate == null
+                            || !wanted.equals(saveItemIdentity(candidate)))) continue;
+                    long offset = XposedHelpers.getLongField(item, "spanOffset");
+                    return new int[]{
+                            XposedHelpers.getIntField(item, "spanWidth"),
+                            XposedHelpers.getIntField(item, "spanHeight"),
+                            (int) (offset >> 32),
+                            (int) offset
+                    };
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable t) {
+            logOnce("multisim-panel-span-read",
+                    "Multi-SIM selected QSPanelItem span lookup failed: " + t);
+        }
+        return null;
     }
 
     private static Object findQuickTileBoxPanelWrapper(Object model) {

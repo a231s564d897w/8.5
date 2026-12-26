@@ -5,6 +5,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -70,8 +71,11 @@ final class QSPanelItemAdapter {
             boolean quickTileBox = wrappedTile != null
                     && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
             boolean quickTileBoxPopulated = quickTileBox && isQuickTileBoxPopulated(wrappedTile);
+            boolean quickTileBoxKnownEmpty = quickTileBox && isQuickTileBoxKnownEmpty(wrappedTile);
             boolean fullWidth = quickTileBox && (!portrait || quickTileBoxPopulated);
-            int fixedWidth = portrait && quickTileBox && !quickTileBoxPopulated
+            // Only a positively identified empty box is pinned to its current safe span.
+            // Unknown contents are not treated as empty or widened by this special-span path.
+            int fixedWidth = portrait && quickTileBoxKnownEmpty
                     ? Math.min(GridColumns.MIN, Math.max(1, width))
                     : portrait && multiSimWidth > 0 && wrappedTile != null
                     && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
@@ -110,11 +114,19 @@ final class QSPanelItemAdapter {
         return result;
     }
 
-        private static boolean isQuickTileBoxPopulated(Object tile) {
+    private static boolean isQuickTileBoxPopulated(Object tile) {
         try {
-            Field field = findField(tile.getClass(), "tiles", null);
-            Object value = field.get(tile);
-            return value instanceof List && !((List<?>) value).isEmpty();
+            Object value = findField(tile.getClass(), "tiles", null).get(tile);
+            return value instanceof Collection && !((Collection<?>) value).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isQuickTileBoxKnownEmpty(Object tile) {
+        try {
+            Object value = findField(tile.getClass(), "tiles", null).get(tile);
+            return value instanceof Collection && ((Collection<?>) value).isEmpty();
         } catch (Throwable ignored) {
             return false;
         }

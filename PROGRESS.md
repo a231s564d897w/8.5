@@ -1,5 +1,19 @@
 # Project Progress
 
+## Latest Update — 2026-12-27 — Combined empty QuickTileBox and Multi-SIM early-gate correction
+
+- **Trigger:** Vector archive `Vector-logs-release-20261227-060335.zip`, SystemUI PID 22323, 06:00:47–06:03:xx, built from `ab4d5967a358bd25cfb80641bc89b13d02a32aa2`.
+- **Confirmed QuickTileBox issue:** AVAIL_SNAP showed no QuickTileBox in Available Tiles, while the empty QuickTileBox remained in the selected panel as a 4x1/5x1 outer item. Its child visibility predicate returning false did not release the parent grid span; updateItemHeightAndPadding continued running.
+- **Confirmed Multi-SIM issue:** the captured edit state is `f$2`, `f$3` and `f$11` are AnimationState objects, but the earlier R8 skip branch reads Boolean `f$17` and skips ResizeHandle when true. The prior hook only targeted the later GridTileItem.isResizeEnabled() gate, which never ran. The prior current-span probe also read a model field rather than the live QSPanelItem wrapper.
+- **Implementation:** empty QuickTileBox wrappers are filtered from portrait selected items on load, updateQsPanelItems, edit entry/exit, commitDataChanged completion, and save. Populated/unknown boxes are preserved. Empty placeholders are excluded from TILE_DROP identity diffs. TILE_BOX_MUTATION emits before/after QuickTileBox geometry and every selected tile ID plus x,y,w,h when its membership, position, size, or inner count changes. The adapter pins only positively identified empty boxes using Collection semantics consistent with the runtime count.
+- **Multi-SIM:** the exact f\$17 State getter is hooked by receiver identity and its true return is scoped false only inside the portrait Multi-SIM edit lambda, allowing the native isResizeEnabled predicate and ResizeHandle branch to execute. No captured State is mutated. Multi-SIM max width is explicitly set to selected portrait columns; current span and position are read from its selected QSPanelItem wrapper.
+- **Preserved:** nested outer/inner StateFlow observer and flattened readonly fallback, selected-column Available Tiles renderer, sentinel preservation, GridStore 5x5/5x10 behavior, pinned AOSP test-key release signing, SystemUI process scope. Landscape panel remains stock. No unrelated files are included.
+- **Source commit:** pending creation on `qs-fixes-2-staging`; one combined implementation commit, not staged A/B/C builds.
+- **CI:** pending.
+- **Device verification:** pending. Do not treat runtime behavior as proven until the new build is exercised on the phone.
+
+---
+
 ## Latest Update — 2026-12-27 — Correct nested QS flow and native Multi-SIM resize gate
 
 - **Trigger:** Vector archive `Vector-logs-release-20261227-053914.zip`, SystemUI PID 4825, 05:37:45–05:39:09, source SHA `8b5c6d83e2f39e3eaf3d47023f1b00c498215c23`.
