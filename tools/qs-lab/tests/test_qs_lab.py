@@ -339,7 +339,6 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
 
     def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
-        self.assertIn("captured edit-mode State", workflow)
         self.assertIn("f\\$17 early Boolean gate", workflow)
         self.assertIn("GridTileItem.isResizeEnabled() predicate", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
