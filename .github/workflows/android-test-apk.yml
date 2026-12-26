@@ -188,11 +188,11 @@ jobs:
           AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
           QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
           The captured edit-mode State f\$2 identifies the active portrait editor transaction.
-          MultiSimPreferredBar's exact f\$17 early Boolean gate returns false (scoped to this tile's
-          portrait edit lambda) before its if-nez skip branch. This then reaches the
-          GridTileItem.isResizeEnabled() predicate and ResizeHandleKt.ResizeHandle-* path.
-          No captured State is mutated. Its inherited resize maximum follows selected portrait
-          columns, and current geometry is read from the QSPanelItem wrapper.
+          GridTileItem.isResizeEnabled() is the actual if-eqz gate before ResizeHandle; its R8
+          caller is deoptimized so the portrait edit hook can return true only for Multi-SIM.
+          The later f\$17 State is a ResizeHandle argument and is observed but never modified.
+          The resizeConstraints caller is also deoptimized so the inherited maximum follows the
+          selected portrait columns. Current span is read from the QSPanelItem wrapper.
           Application/caller diagnostics remain fixed; GridStore 5x5/5x10 writes are unchanged.
           Hooks remain portrait-only; landscape remains stock. Device runtime verification pending.
           EOF
@@ -208,7 +208,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; exact f\$17 early Boolean gate plus GridTileItem.isResizeEnabled()/ResizeHandle path for Multi-SIM; inherited selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; deoptimized GridTileItem.isResizeEnabled() if-eqz gate plus deoptimized inherited resizeConstraints caller for Multi-SIM; selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

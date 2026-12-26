@@ -129,13 +129,12 @@
         "editModeField": "f$2 (MutableState<Boolean>) supplied from EditModeViewModelImpl.editMode.collectAsStateWithLifecycle",
         "animationField": "f$3 (State<Float>; runtime AnimationState)",
         "otherStateField": "f$11 (State<Float>; runtime AnimationState)",
-        "preHandleGateField": "f$17 (State<Boolean>)",
-        "preHandleGateBranch": "SpannableGridTileKt$ExternalSyntheticLambda3 reads f$17.getValue() and the if-nez branch skips ResizeHandle when true",
-        "preHandleGateOverride": "Within the exact portrait MultiSimPreferredBar edit lambda invocation, override only the identity-matched f$17 State.getValue() true return to false; do not mutate any captured State",
-        "nativeResizeGate": "GridTileItem.isResizeEnabled(): boolean; false branches around ResizeHandleKt.ResizeHandle-* after the f$17 early gate",
+        "observedStateField": "f$17 (State<Boolean>) is read after isResizeEnabled() and passed as a Boolean argument to ResizeHandle",
+        "nativeResizeGate": "GridTileItem.isResizeEnabled(): boolean; its result is tested by if-eqz before ResizeHandle; MultiSimPreferredBar's interface default returns false because it is not a TimeInterpolator",
+        "nativeResizeGateOverride": "Deoptimize SpannableGridTileKt$ExternalSyntheticLambda3.invoke, then return true from GridTileItem.isResizeEnabled only inside the portrait Multi-SIM edit invocation",
+        "constraintsCallSite": "ResizeHandleKt$ExternalSyntheticLambda4.invoke calls GridTileItem.resizeConstraints(int); deoptimize this caller so the selected-column maximum override is applied",
         "affordance": "ResizeHandleKt.ResizeHandle-*",
-        "scopedOverride": "First clear the exact f$17 early Boolean skip gate by scoped getter return, then return true from GridTileItem.isResizeEnabled only for MultiSimPreferredBar inside the same portrait edit lambda; do not mutate f$2/f$3/f$11/f$17"
-      }
+        "scopedOverride": "Do not mutate captured State; observe f$17 only. Override the actual isResizeEnabled() result to true only for MultiSimPreferredBar inside the portrait edit lambda"      }
     }
   },
   "observations": {
@@ -175,7 +174,7 @@
     "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed",
     "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue",
     "panelItemsNesting": "Verified in supplied SystemUI.apk DEX: PanelItemStoreImpl.<init> creates inner MutableStateFlow(EmptyList), then wraps it in outer MutableStateFlow(innerFlow); updateQsPanelItems reads outer.getValue() and writes the List to the inner flow.",
-    "multiSimGate": "Verified in supplied SystemUI.apk DEX: QuickSettingGridTile-fBywRag supplies f$2 from EditModeViewModelImpl.editMode; lambda reads f$17 State<Boolean> and if-nez skips ResizeHandle when true, before calling GridTileItem.isResizeEnabled().",
+    "multiSimGate": "Verified in supplied SystemUI.apk DEX: QuickSettingGridTile-fBywRag supplies f$2 from EditModeViewModelImpl.editMode; lambda tests GridTileItem.isResizeEnabled() with if-eqz before ResizeHandle. f$17 State<Boolean> is read later as a ResizeHandle Boolean argument.",
     "multiSimAnimation": "f$3 is State<Float> and runtime AnimationState, not Boolean; f$11 is another State and is not forced or treated as the native resize predicate."
   }
 }

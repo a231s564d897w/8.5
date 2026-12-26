@@ -240,23 +240,23 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('activePanelItemsListFlow = nextInnerFlow;', self.qs)
         self.assertIn('logTileDropTransition("innerStateFlow/"', self.qs)
 
-    def test_multi_sim_uses_actual_f17_early_gate_then_native_predicate(self):
+    def test_multi_sim_uses_actual_native_if_eqz_gate_and_deoptimizes_callers(self):
         self.assertIn('getObjectField(param.thisObject, "f$2")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$3")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$17")', self.resize)
-        self.assertIn("ensureMultiSimPreHandleGateHook(preHandleGateState)", self.resize)
-        self.assertIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
-        self.assertIn("MULTISIM_PRE_RESIZE_GATE:", self.resize)
-        self.assertIn("branch=if-nez-skips-ResizeHandle-when-true", self.resize)
+        self.assertIn('Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt$$ExternalSyntheticLambda3"', self.resize)
+        self.assertIn('Stock.QS + "ui.base.spannablegrid.ResizeHandleKt$$ExternalSyntheticLambda4"', self.resize)
+        self.assertIn("deoptimizeCaller(loader,", self.resize)
+        self.assertIn("branch=if-eqz-skips-ResizeHandle-when-false", self.resize)
         self.assertIn("GridTileItem.isResizeEnabled()", self.resize)
         self.assertIn('"MULTISIM_PREDICATE: tile=MultiSimPreferredBar native="', self.resize)
         self.assertIn("param.setResult(Boolean.TRUE);", self.resize)
         self.assertIn("Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())", self.resize)
         self.assertIn("findPanelItemSpan", self.resize)
         self.assertIn("int maxWidth = multiSimTile ? columns", self.resize)
-        self.assertNotIn("MULTISIM_FORCED_FALSE_STATE", self.resize)
-        self.assertNotIn("ensureMultiSimStateGetterHook", self.resize)
+        self.assertNotIn("ensureMultiSimPreHandleGateHook", self.resize)
+        self.assertNotIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
 
     def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
         self.assertIn("rendererColsEffective=", self.qs)
