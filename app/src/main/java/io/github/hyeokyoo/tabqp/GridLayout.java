@@ -21,14 +21,20 @@ final class GridLayout {
         final boolean fullWidth;
         /** Positive value pins a dynamic tile's span to its separately persisted width. */
         final int fixedWidth;
+        final boolean anchorFirst;
 
         Tile(Object payload, Object identity, int x, int y, int width, int height,
              boolean fullWidth) {
-            this(payload, identity, x, y, width, height, fullWidth, 0);
+            this(payload, identity, x, y, width, height, fullWidth, 0, false);
         }
 
         Tile(Object payload, Object identity, int x, int y, int width, int height,
              boolean fullWidth, int fixedWidth) {
+            this(payload, identity, x, y, width, height, fullWidth, fixedWidth, false);
+        }
+
+        Tile(Object payload, Object identity, int x, int y, int width, int height,
+             boolean fullWidth, int fixedWidth, boolean anchorFirst) {
             this.payload = payload;
             this.identity = identity;
             this.x = x;
@@ -37,11 +43,12 @@ final class GridLayout {
             this.height = height;
             this.fullWidth = fullWidth;
             this.fixedWidth = fixedWidth;
+            this.anchorFirst = anchorFirst;
         }
 
         Tile at(int nextX, int nextY, int nextWidth) {
             return new Tile(payload, identity, nextX, nextY, nextWidth, height,
-                    fullWidth, fixedWidth);
+                    fullWidth, fixedWidth, anchorFirst);
         }
     }
 
@@ -90,7 +97,8 @@ final class GridLayout {
         }
 
         ordered.sort(Comparator
-                .comparingInt((IndexedTile value) -> value.alreadyExpanded ? 0 : 1)
+                .comparingInt((IndexedTile value) -> value.tile.anchorFirst ? 0 : 1)
+                .thenComparingInt(value -> value.alreadyExpanded ? 0 : 1)
                 .thenComparingInt(value -> value.tile.y)
                 .thenComparingInt(value -> value.tile.x)
                 .thenComparingInt(value -> value.index));

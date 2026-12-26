@@ -88,24 +88,24 @@ jobs:
           # below still fail closed if the downloaded content is not exact.
           curl --fail --silent --show-error --location \
             --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
-            "$KEY_URL/aosp-testkey.pk8" -o "$RUNNER_TEMP/qs-signing/testkey.pk8"
+            "$KEY_URL/aosp-testkey.pk8" -o "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8"
           curl --fail --silent --show-error --location \
             --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
-            "$KEY_URL/aosp-testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+            "$KEY_URL/aosp-testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem"
 
-          ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.pk8")"
-          ACTUAL_CERT_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.x509.pem")"
+          ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8")"
+          ACTUAL_CERT_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem")"
           echo "Pinned key blob: $ACTUAL_KEY_BLOB"
           echo "Pinned certificate blob: $ACTUAL_CERT_BLOB"
           [[ "$ACTUAL_KEY_BLOB" == "$EXPECTED_KEY_BLOB" ]]
           [[ "$ACTUAL_CERT_BLOB" == "$EXPECTED_CERT_BLOB" ]]
-          chmod 600 "$RUNNER_TEMP/qs-signing/testkey.pk8"
-          chmod 644 "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+          chmod 600 "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8"
+          chmod 644 "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem"
 
           APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
           "$APKSIGNER" sign \
-            --key "$RUNNER_TEMP/qs-signing/testkey.pk8" \
-            --cert "$RUNNER_TEMP/qs-signing/testkey.x509.pem" \
+            --key "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8" \
+            --cert "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem" \
             --out "$APK_SIGNED" \
             "$APK_UNSIGNED"
           test -s "$APK_SIGNED"
@@ -174,17 +174,15 @@ jobs:
           APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
 
           IMPORTANT:
-          This is the Build A stability/eviction isolation pass. QuickTileBox portrait outer
-          spans remain at Samsung's stock width and are not automatically widened. Panel
-          ItemStore updateQsPanelItems transitions are compared before/after the StateFlow
-          setter; actual drops log removed item class/id/spec/geometry and the caller stack.
-          The commitDataChanged save boundary is independently compared with the current
-          panel list after exempting only the DEX-confirmed QuickControlBar and MultiSIMPreferred
-          filters. A verified StateFlow rewrite from stock width 4 to selected width is logged
-          once when readback confirms it. Available Tiles input-list repacking is disabled and
-          deferred to Build B. Multi-SIM resize affordance work is deferred to Build C.
-          Device runtime behavior remains unverified and must pass the single-tile x=4 drag,
-          edit-exit, and SystemUI-restart test before later features are combined.
+          This is the single combined One UI 8.5 portrait QS fix and diagnostic build.
+          It observes PanelItemStoreImpl._qsPanelItems writers by StateFlow instance identity
+          and logs null mapper results from mapNotNullQsPanelItems(Function1). AvailableGridTilesKt
+          TileContent receives the selected portrait column count directly; its item list is
+          never repacked. Samsung's native QuickTileBox empty hide/show predicate remains intact;
+          only populated outer wrappers are widened and collision-shifted by GridLayout.
+          MultiSimPreferredBar's actual Compose resize gate is adjusted in portrait edit mode
+          only, outside active drag, with its native span constraints and commit persistence.
+          Device runtime behavior remains unverified pending the combined one-session phone test.
           EOF
 
           {
@@ -198,7 +196,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: Build A stability/eviction instrumentation and QuickTileBox four-column cap included; Available Tiles reflow deferred to Build B; Multi-SIM resize-handle work deferred to Build C; device runtime verification pending"
+            echo "- Functional status: combined backing-flow/mapNotNull tile-drop probes, populated QuickTileBox collision shifting, Available Tiles column source hook, Multi-SIM Compose resize gate, and one-shot diagnostics; device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

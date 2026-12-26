@@ -11,8 +11,8 @@ public final class QSPanelItemAdapterHostTest {
     public static void main(String[] args) throws Exception {
         adaptsSelectedPanelItemSpansUsingCopyDefault();
         preservesTheOriginalListWhenNoGeometryChanges();
-        keepsQuickTileBoxAtStockFourColumnSpan();
-        keepsQuickTileBoxAtFourColumnsWhenGridIsAlreadyExpanded();
+        widensPopulatedQuickTileBoxAndShiftsNeighbor();
+        preservesEmptyQuickTileBoxNativeSpan();
         restoresDynamicMultiSimWidthFromItsSidecar();
         keepsEveryItemAndResolvesCollisions();
         rejectsUnexpectedPanelItemTypes();
@@ -43,22 +43,39 @@ public final class QSPanelItemAdapterHostTest {
                 "unchanged geometry should retain the exact source list");
     }
 
-    private static void keepsQuickTileBoxAtStockFourColumnSpan() throws Exception {
+    private static void widensPopulatedQuickTileBoxAndShiftsNeighbor() throws Exception {
         QuickTileBox innerGrid = new QuickTileBox();
-        FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 2), innerGrid);
-        FakeQSPanelItem result = (FakeQSPanelItem) adapter()
-                .normalize(Arrays.asList(box), 4, 8, true).get(0);
-        require(result.spanWidth == 4, "QuickTileBox outer span must remain at the stock four-column width");
-        require(result.gridTileItem == innerGrid, "QuickTileBox inner model must remain identical");
+        Object innerButton = new Object();
+        innerGrid.tiles.add(innerButton);
+        FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 0), innerGrid);
+        FakeQSPanelItem neighbor = item("Wi-Fi", 1, 1, pack(4, 0), new Object());
+        List<?> result = adapter().normalize(Arrays.asList(box, neighbor), 4, 8, true);
+        FakeQSPanelItem widened = (FakeQSPanelItem) result.get(0);
+        FakeQSPanelItem shifted = (FakeQSPanelItem) result.get(1);
+        require(widened.spanWidth == 8,
+                "populated QuickTileBox outer wrapper must fill selected columns");
+        require(widened.gridTileItem == innerGrid && innerGrid.tiles.get(0) == innerButton,
+                "inner tile collection and identities must remain untouched");
+        require((int) shifted.spanOffset > 0,
+                "neighbor overlapped by the expanded outer box must move down");
+        List<GridLayout.Tile> geometry = new ArrayList<>();
+        for (Object value : result) {
+            FakeQSPanelItem item = (FakeQSPanelItem) value;
+            geometry.add(new GridLayout.Tile(item, item.label,
+                    (int) (item.spanOffset >> 32), (int) item.spanOffset,
+                    item.spanWidth, item.spanHeight, false));
+        }
+        GridLayout.validateNoOverlap(geometry, 8);
     }
 
-    private static void keepsQuickTileBoxAtFourColumnsWhenGridIsAlreadyExpanded() throws Exception {
+    private static void preservesEmptyQuickTileBoxNativeSpan() throws Exception {
         QuickTileBox innerGrid = new QuickTileBox();
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 0), innerGrid);
         FakeQSPanelItem result = (FakeQSPanelItem) adapter()
-                .normalize(Arrays.asList(box), 8, 8, true).get(0);
-        require(result.spanWidth == 4, "QuickTileBox outer item must remain four columns at fixed selected width");
-        require(result.gridTileItem == innerGrid, "QuickTileBox inner grid must remain untouched");
+                .normalize(Arrays.asList(box), 4, 8, true).get(0);
+        require(result.spanWidth == 4,
+                "empty QuickTileBox must retain native span for Samsung visibility logic");
+        require(result.gridTileItem == innerGrid, "empty box model must remain unchanged");
     }
 
     private static void restoresDynamicMultiSimWidthFromItsSidecar() throws Exception {

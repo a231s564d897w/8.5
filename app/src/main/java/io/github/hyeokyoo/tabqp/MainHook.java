@@ -2,6 +2,9 @@ package io.github.hyeokyoo.tabqp;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedHelpers;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
@@ -22,7 +25,22 @@ public final class MainHook implements IXposedHookLoadPackage {
             return;
         }
 
-        Util.log("portrait Quick Settings hooks starting; selected width=" + Prefs.portraitColumns());
+        Util.log("portrait Quick Settings hooks starting; preferences will latch after Application onCreate");
+
+        try {
+            XposedHelpers.findAndHookMethod("com.android.systemui.SystemUIApplication",
+                    lpparam.classLoader, "onCreate", new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            int selected = Prefs.portraitColumns();
+                            PortraitQuickSettingsHooks.maybeLogBuildInfo();
+                            Util.log("SystemUI Application preferences latched after onCreate; selected width="
+                                    + selected);
+                        }
+                    });
+        } catch (Throwable t) {
+            Util.log("SystemUI Application onCreate preference latch hook unavailable: " + t);
+        }
 
         try {
             PortraitQuickSettingsHooks.install(lpparam.classLoader);

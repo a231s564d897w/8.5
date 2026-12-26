@@ -69,14 +69,16 @@ final class QSPanelItemAdapter {
             Object wrappedTile = gridTileItem.get(item);
             boolean quickTileBox = wrappedTile != null
                     && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
-            boolean fullWidth = quickTileBox && !portrait;
-            int fixedWidth = portrait && quickTileBox
+            boolean quickTileBoxPopulated = quickTileBox && isQuickTileBoxPopulated(wrappedTile);
+            boolean fullWidth = quickTileBox && (!portrait || quickTileBoxPopulated);
+            int fixedWidth = portrait && quickTileBox && !quickTileBoxPopulated
                     ? Math.min(GridColumns.MIN, Math.max(1, width))
                     : portrait && multiSimWidth > 0 && wrappedTile != null
                     && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
                     ? multiSimWidth : 0;
             input.add(new GridLayout.Tile(item, new IdentityToken(item), x, y,
-                    width, height, fullWidth, fixedWidth));
+                    width, height, fullWidth, fixedWidth,
+                    portrait && quickTileBoxPopulated));
         }
 
         List<GridLayout.Tile> normalized = GridLayout.normalize(
@@ -108,7 +110,17 @@ final class QSPanelItemAdapter {
         return result;
     }
 
-        private Object copyWithGeometry(Object item, int x, int y, int width, int height)
+        private static boolean isQuickTileBoxPopulated(Object tile) {
+        try {
+            Field field = findField(tile.getClass(), "tiles", null);
+            Object value = field.get(tile);
+            return value instanceof List && !((List<?>) value).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private Object copyWithGeometry(Object item, int x, int y, int width, int height)
             throws ReflectiveOperationException {
         Class<?>[] types = copyDefault.getParameterTypes();
         Object[] args = new Object[types.length];

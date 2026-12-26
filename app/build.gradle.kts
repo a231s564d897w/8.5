@@ -17,12 +17,17 @@ android {
     namespace = "io.github.hyeokyoo.tabqp"
     compileSdk = 36
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "io.github.hyeokyoo.tabqp"
         minSdk = 34
         targetSdk = 36
         versionCode = 21
         versionName = "0.7.0-qs-test"
+        buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "unknown"}\"")
     }
 
     signingConfigs {

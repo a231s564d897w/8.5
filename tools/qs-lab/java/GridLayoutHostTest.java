@@ -44,14 +44,25 @@ public final class GridLayoutHostTest {
 
     private static void fillsQuickTileBoxOuterSpanWithoutTouchingItsPayload() {
         Object innerGrid = new Object();
-        GridLayout.Tile box = new GridLayout.Tile(innerGrid, "tilebox", 0, 2, 4, 1, true);
-        GridLayout.Tile result = GridLayout.normalize(Arrays.asList(box), 4, 8, true).get(0);
-        require(result.width == 8, "QuickTileBox outer span should fill selected width");
-        require(result.payload == innerGrid, "inner grid payload should remain unchanged");
+        GridLayout.Tile box = new GridLayout.Tile(
+                innerGrid, "tilebox", 0, 0, 4, 1, true, 0, true);
+        GridLayout.Tile neighbour = new GridLayout.Tile(
+                "neighbor", "neighbor", 4, 0, 1, 1, false);
+        List<GridLayout.Tile> result = GridLayout.normalize(
+                Arrays.asList(box, neighbour), 4, 8, true);
+        Map<Object, GridLayout.Tile> byId = map(result);
+        require(byId.get("tilebox").width == 8,
+                "QuickTileBox outer wrapper must fill selected columns");
+        require(byId.get("neighbor").y > 0,
+                "neighbor in the expanded row must shift to a free row");
+        require(byId.get("tilebox").payload == innerGrid,
+                "inner grid payload must remain unchanged");
+        GridLayout.validateNoOverlap(result, 8);
     }
 
     private static void expandsQuickTileBoxWhenCoordinateWidthAlreadyMatches() {
-        GridLayout.Tile box = new GridLayout.Tile(new Object(), "tilebox", 0, 2, 4, 1, true);
+        GridLayout.Tile box = new GridLayout.Tile(
+                new Object(), "tilebox", 0, 2, 4, 1, true, 0, true);
         GridLayout.Tile result = GridLayout.normalize(Arrays.asList(box), 8, 8, true).get(0);
         require(result.width == 8, "QuickTileBox should expand at fixed source width");
     }

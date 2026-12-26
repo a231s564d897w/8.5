@@ -42,6 +42,16 @@ final class PortraitResizeHooks {
     private static volatile boolean constraintsLogged;
     private static volatile boolean validatorLogged;
     private static volatile boolean multiSimAffordanceLogged;
+    private static final ThreadLocal<Boolean> IN_MULTISIM_COMPOSE_GATE = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> MULTISIM_RESIZE_HANDLE_CALLED = new ThreadLocal<>();
+    private static final ThreadLocal<Object> MULTISIM_FORCED_FALSE_STATE = new ThreadLocal<>();
+    private static final Set<Method> MULTISIM_STATE_GETTERS_HOOKED = new HashSet<>();
+    private static volatile int multiSimCurWidth = -1;
+    private static volatile int multiSimCurHeight = -1;
+    private static volatile int multiSimMinWidth = MULTI_SIM_MIN_WIDTH;
+    private static volatile int multiSimMinHeight = 1;
+    private static volatile int multiSimMaxWidth = GridColumns.DEFAULT;
+    private static volatile int multiSimMaxHeight = 1;
 
     private static final String[] TILE_TYPES = {
             GRID_TILE_ITEM,
@@ -148,6 +158,32 @@ final class PortraitResizeHooks {
                             Object adjusted = constructor.newInstance(
                                     pack(minWidth, minHeight), pack(maxWidth, maxHeight), null);
                             param.setResult(adjusted);
+                            if (PortraitQuickSettingsHooks.isPortraitEditing()) {
+                                String currentSize = "N/A";
+                                try {
+                                    long current = XposedHelpers.getLongField(param.thisObject, "defaultSpanSize");
+                                    currentSize = ((int) (current >> 32)) + "x" + (int) current;
+                                } catch (Throwable ignored) { }
+                                String simple = param.thisObject.getClass().getSimpleName();
+                                PortraitQuickSettingsHooks.logOnce("resize-matrix-" + simple,
+                                        "RESIZE_MATRIX: " + simple + " cur=" + currentSize
+                                                + " min=" + minWidth + "x" + minHeight
+                                                + " max=" + maxWidth + "x" + maxHeight
+                                                + " affordanceCalled=N/A affordanceResult=N/A");
+                            }
+                            if (isMultiSim(param.thisObject)) {
+                                multiSimMinWidth = minWidth;
+                                multiSimMinHeight = minHeight;
+                                multiSimMaxWidth = maxWidth;
+                                multiSimMaxHeight = maxHeight;
+                                try {
+                                    long current = XposedHelpers.getLongField(param.thisObject, "defaultSpanSize");
+                                    multiSimCurWidth = (int) (current >> 32);
+                                    multiSimCurHeight = (int) current;
+                                } catch (Throwable ignored) { }
+                                PortraitQuickSettingsHooks.logOnce("multisim-constraints-" + columns,
+                                        "MultiSim constraints: min=" + minWidth + " max=" + maxWidth);
+                            }
 
                             if (!constraintsLogged) {
                                 constraintsLogged = true;
@@ -248,38 +284,186 @@ final class PortraitResizeHooks {
         Util.log("portrait resize drag validator hooks installed: " + count);
     }
 
-    private static void hookMultiSimResizeEnabled(ClassLoader loader) throws Throwable {
-        Class<?> multiSim = XposedHelpers.findClass(MULTI_SIM, loader);
-        Class<?> gridTileItem = XposedHelpers.findClass(GRID_TILE_ITEM, loader);
-        if (!gridTileItem.isAssignableFrom(multiSim)) {
-            throw new IllegalStateException("MultiSimPreferredBar no longer implements GridTileItem");
-        }
-
-        // The installed DEX declares this as a concrete GridTileItem interface default,
-        // not on MultiSimPreferredBar or its class superclass chain.
-        Method predicate = gridTileItem.getDeclaredMethod("isResizeEnabled");
-        if (predicate.getParameterTypes().length != 0
-                || predicate.getReturnType() != boolean.class
-                || Modifier.isAbstract(predicate.getModifiers())) {
-            throw new NoSuchMethodException("GridTileItem.isResizeEnabled() concrete interface default");
-        }
-
-        XposedBridge.hookMethod(predicate, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (!PortraitQuickSettingsHooks.isPortrait()
-                        || !multiSim.isInstance(param.thisObject)) return;
-                boolean stockResult = Boolean.TRUE.equals(param.getResult());
-                if (!stockResult) param.setResult(true);
-                if (!multiSimAffordanceLogged) {
-                    multiSimAffordanceLogged = true;
-                    Util.log("GridTileItem.isResizeEnabled interface default invoked for MultiSimPreferredBar "
-                            + "(stock=" + stockResult + ", effective=true)");
+    private static void ensureMultiSimStateGetterHook(Object state) throws Throwable {
+        if (state == null) throw new IllegalStateException("Multi-SIM resize gate State f$3 is null");
+        for (Class<?> current = state.getClass(); current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!"getValue".equals(method.getName()) || method.getParameterTypes().length != 0
+                        || method.getReturnType() == void.class) continue;
+                synchronized (MULTISIM_STATE_GETTERS_HOOKED) {
+                    if (!MULTISIM_STATE_GETTERS_HOOKED.add(method)) continue;
+                }
+                try {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            if (param.thisObject == MULTISIM_FORCED_FALSE_STATE.get()) {
+                                param.setResult(Boolean.FALSE);
+                            }
+                        }
+                    });
+                } catch (Throwable t) {
+                    synchronized (MULTISIM_STATE_GETTERS_HOOKED) {
+                        MULTISIM_STATE_GETTERS_HOOKED.remove(method);
+                    }
+                    throw t;
                 }
             }
-        });
+        }
+    }
 
-        Util.log("Multi-SIM resize-enabled hook installed on GridTileItem interface default");
+    private static void hookMultiSimResizeEnabled(ClassLoader loader) throws Throwable {
+        Class<?> multiSim = XposedHelpers.findClass(MULTI_SIM, loader);
+        int composeGateCount = 0;
+
+        // The DEX renderer closure checks f$2.getValue() and f$3.getValue() before it
+        // reaches GridTileItem.isResizeEnabled() and the ResizeHandle composable.
+        // f$2 is MutableState; f$3 is read-only State and is overridden only by identity
+        // during this exact MultiSimPreferredBar closure invocation.
+        try {
+            Class<?> closure = XposedHelpers.findClass(
+                    Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt$$ExternalSyntheticLambda3",
+                    loader);
+            for (Method method : closure.getDeclaredMethods()) {
+                Class<?>[] p = method.getParameterTypes();
+                if (!"invoke".equals(method.getName()) || p.length != 2
+                        || p[0] != Object.class || p[1] != Object.class
+                        || method.getReturnType() != Object.class) continue;
+
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            Object tile = XposedHelpers.getObjectField(param.thisObject, "f$1");
+                            if (!multiSim.isInstance(tile)
+                                    || !PortraitQuickSettingsHooks.isPortraitPanelScreen()
+                                    || !PortraitQuickSettingsHooks.isPortraitEditing()
+                                    || PortraitQuickSettingsHooks.isGridDragging()) return;
+
+                            Object state2 = XposedHelpers.getObjectField(param.thisObject, "f$2");
+                            Object state3 = XposedHelpers.getObjectField(param.thisObject, "f$3");
+                            Object old2 = XposedHelpers.callMethod(state2, "getValue");
+                            Object old3 = XposedHelpers.callMethod(state3, "getValue");
+                            ensureMultiSimStateGetterHook(state3);
+                            param.setObjectExtra("qsgrid_multisim_gate_states",
+                                    new Object[]{state2, old2, state3, old3});
+                            XposedHelpers.callMethod(state2, "setValue", Boolean.TRUE);
+                            MULTISIM_FORCED_FALSE_STATE.set(state3);
+                            IN_MULTISIM_COMPOSE_GATE.set(Boolean.TRUE);
+                            MULTISIM_RESIZE_HANDLE_CALLED.set(Boolean.FALSE);
+                        } catch (Throwable t) {
+                            PortraitQuickSettingsHooks.logOnce("multisim-compose-gate-before",
+                                    "Multi-SIM Compose resize gate adjustment unavailable: " + t);
+                        }
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        Object extra = param.getObjectExtra("qsgrid_multisim_gate_states");
+                        if (!(extra instanceof Object[])) return;
+                        Object[] old = (Object[]) extra;
+                        boolean handleCalled = Boolean.TRUE.equals(MULTISIM_RESIZE_HANDLE_CALLED.get());
+                        try {
+                            Object state2 = old[0];
+                            Object state3 = old[2];
+                            Object new2 = XposedHelpers.callMethod(state2, "getValue");
+                            String target = param.method.getDeclaringClass().getSimpleName()
+                                    + "." + param.method.getName();
+                            PortraitQuickSettingsHooks.logOnce("multisim-gate-result",
+                                    "MultiSim resize gate: " + target + " f$2=" + old[1]
+                                            + ",f$3=forced-false->f$2=" + new2
+                                            + ",f$3Class=" + state3.getClass().getSimpleName());
+                            PortraitQuickSettingsHooks.logOnce("multisim-hook-result",
+                                    "MULTISIM_HOOK: " + target + " args=[MultiSimPreferredBar,"
+                                            + old[1] + "," + old[3] + "] ret=" + param.getResult()
+                                            + " affordanceCalled=" + handleCalled);
+                            PortraitQuickSettingsHooks.logOnce("resize-matrix-multisim",
+                                    "RESIZE_MATRIX: MultiSimPreferredBar cur="
+                                            + multiSimCurWidth + "x" + multiSimCurHeight
+                                            + " min=" + multiSimMinWidth + "x" + multiSimMinHeight
+                                            + " max=" + multiSimMaxWidth + "x" + multiSimMaxHeight
+                                            + " affordanceCalled=" + handleCalled
+                                            + " affordanceResult=" + (handleCalled ? "true" : "false"));
+                        } catch (Throwable t) {
+                            PortraitQuickSettingsHooks.logOnce("multisim-compose-gate-after",
+                                    "Multi-SIM Compose resize gate readback failed: " + t);
+                        } finally {
+                            try {
+                                XposedHelpers.callMethod(old[0], "setValue", old[1]);
+                            } catch (Throwable restoreFailure) {
+                                PortraitQuickSettingsHooks.logOnce("multisim-state-restore",
+                                        "Multi-SIM Compose gate state restore failed: " + restoreFailure);
+                            }
+                            MULTISIM_FORCED_FALSE_STATE.remove();
+                            IN_MULTISIM_COMPOSE_GATE.remove();
+                            MULTISIM_RESIZE_HANDLE_CALLED.remove();
+                        }
+                    }
+                });
+                composeGateCount++;
+            }
+            if (composeGateCount == 0) throw new NoSuchMethodException(
+                    "SpannableGridTileKt$$ExternalSyntheticLambda3.invoke(Object,Object)");
+        } catch (Throwable t) {
+            Util.log("Multi-SIM Compose handle gate unavailable: " + t);
+        }
+
+        int handleObserverCount = 0;
+        try {
+            Class<?> handle = XposedHelpers.findClass(
+                    Stock.QS + "ui.base.spannablegrid.ResizeHandleKt", loader);
+            for (Method method : handle.getDeclaredMethods()) {
+                if (!method.getName().startsWith("ResizeHandle-")) continue;
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())) {
+                            MULTISIM_RESIZE_HANDLE_CALLED.set(Boolean.TRUE);
+                        }
+                    }
+                });
+                handleObserverCount++;
+            }
+            if (handleObserverCount == 0) throw new NoSuchMethodException("ResizeHandleKt.ResizeHandle-*");
+        } catch (Throwable t) {
+            Util.log("Multi-SIM ResizeHandle invocation observer unavailable: " + t);
+        }
+
+        int fallbackCount = 0;
+        try {
+            Class<?> gridTileItem = XposedHelpers.findClass(GRID_TILE_ITEM, loader);
+            if (!gridTileItem.isAssignableFrom(multiSim)) {
+                throw new IllegalStateException("MultiSimPreferredBar no longer implements GridTileItem");
+            }
+            Method predicate = gridTileItem.getDeclaredMethod("isResizeEnabled");
+            if (predicate.getParameterTypes().length != 0
+                    || predicate.getReturnType() != boolean.class
+                    || Modifier.isAbstract(predicate.getModifiers())) {
+                throw new NoSuchMethodException("GridTileItem.isResizeEnabled() concrete interface default");
+            }
+            XposedBridge.hookMethod(predicate, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (!multiSim.isInstance(param.thisObject)
+                            || !PortraitQuickSettingsHooks.isPortraitPanelScreen()
+                            || !PortraitQuickSettingsHooks.isPortraitEditing()) return;
+                    if (!Boolean.TRUE.equals(param.getResult())) param.setResult(true);
+                    multiSimAffordanceLogged = true;
+                }
+            });
+            fallbackCount++;
+        } catch (Throwable t) {
+            Util.log("Multi-SIM GridTileItem predicate fallback unavailable: " + t);
+        }
+
+        if (composeGateCount == 0 && fallbackCount == 0) {
+            throw new NoSuchMethodException("Multi-SIM Compose gate and GridTileItem predicate fallback unavailable");
+        }
+        PortraitQuickSettingsHooks.logOnce("multisim-resize-hooks-installed",
+                "Multi-SIM Compose resize gate installed: compose=" + composeGateCount
+                        + ", ResizeHandle observer=" + handleObserverCount
+                        + ", predicateFallback=" + fallbackCount);
     }
 
     private static void enableMultiSimResize(XC_MethodHook.MethodHookParam param) {
@@ -413,6 +597,28 @@ final class PortraitResizeHooks {
             }
         }
         return -1;
+    }
+
+    static String multiSimSpanDiagnostic(int columns) {
+        try {
+            Context app = AndroidAppHelper.currentApplication();
+            if (app == null) return "MISSING";
+            File file = new File(app.getFilesDir(), MULTI_SIM_MARKER);
+            if (!file.isFile() || file.length() > 24) return "MISSING";
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line = reader.readLine();
+                if (line == null) return "MISSING";
+                String[] parts = line.trim().split(":", -1);
+                if (parts.length != 2) return "MISSING";
+                int savedColumns = Integer.parseInt(parts[0]);
+                int savedWidth = Integer.parseInt(parts[1]);
+                return String.valueOf(MultiSimSpanPolicy.restoreSavedWidth(
+                        savedColumns, savedWidth, GridColumns.clamp(columns)));
+            }
+        } catch (Throwable ignored) {
+            return "MISSING";
+        }
     }
 
     static int readMultiSimSpanWidth(int columns) {

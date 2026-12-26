@@ -1,4 +1,9 @@
 package com.android.systemui.samsung.quicksetting.domain.model.items;
 
-/** Test-only stand-in using the mapped QuickTileBox class name. */
-public final class QuickTileBox {}
+import java.util.ArrayList;
+import java.util.List;
+
+/** Test-only stand-in matching the Samsung QuickTileBox tiles field. */
+public final class QuickTileBox {
+    public final List<Object> tiles = new ArrayList<>();
+}
