@@ -339,8 +339,9 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
 
     def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
-        self.assertIn("f\\$17 early Boolean gate", workflow)
-        self.assertIn("GridTileItem.isResizeEnabled() predicate", workflow)
+        self.assertIn("GridTileItem.isResizeEnabled() is the actual if-eqz gate", workflow)
+        self.assertIn("later f\\$17 State is a ResizeHandle argument", workflow)
+        self.assertIn("resizeConstraints caller is also deoptimized", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)
 
