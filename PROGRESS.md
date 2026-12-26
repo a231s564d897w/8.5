@@ -1,5 +1,18 @@
 # Project Progress
 
+## Latest Update — 2026-12-26 — Build A stability/eviction isolation prepared for CI
+
+- **DEX call-chain result:** `QuickSettingSceneViewModel$commitDataChanged$1.invokeSuspend` reads the current `qsPanelItems`, filters only `QuickControlBar` and `MultiSIMPreferred`, then passes the remaining list to `SaveEventCoordinatorImpl.saveTiles`. It contains no four-column bounds validation. `PanelItemStoreImpl.updateQsPanelItems(List)` itself only writes the supplied list to its StateFlow.
+- **Upstream store writers:** the DEX shows `mapNotNullQsPanelItems(Function1)` filtering null mapping results before calling `updateQsPanelItems`. Other setters are called by Add, `eliminateEmptyLines`, `commitResizeTiles`, `reorderTiles`, and QuickTileBox operations. `deleteItem(String)` launches an asynchronous coroutine that filters the requested ID, then calls `eliminateEmptyLines`; actual list changes are therefore logged at the store setter, while the delete hook logs the accepted request separately.
+- **Build A source:** `PanelItemStoreImpl.updateQsPanelItems` now snapshots the old StateFlow list and verifies the applied list after the setter returns. It logs only a count decrease or disappearance of QuickTileBox / an item previously at x=4 / an item wider than four columns, including item class/id/spec/geometry and caller stack. The old cross-save candidate diff was removed.
+- **Save boundary:** when the DEX-mapped `commitDataChanged.invokeSuspend` calls `saveTiles`, the current store list is compared against the passed save list after exempting only Samsung's two confirmed filtered classes. Unexpected missing entries are logged separately.
+- **GridStore evidence:** a one-time diagnostic is added after StateFlow readback verifies a stock 4-column width write was rewritten to the selected width. The existing writer hook remains scoped to the active GridStore flow.
+- **QuickTileBox:** portrait adapter behavior remains capped at the stock four-column span. No automatic widening was re-enabled.
+- **Feature isolation:** Available Tiles input-list row-major rewriting and its helper/tests are removed from this pass; the existing renderer scope remains unchanged. Multi-SIM resize affordance work is not modified. Those tasks are deferred to Build B and Build C respectively.
+- **Build gate:** QS Lab host checks and `./gradlew --no-daemon --stacktrace clean testReleaseUnitTest assembleRelease` are triggered by the staging push. APK/signing/artifact status is pending.
+- **Status:** DEX CALL CHAIN AUDITED / BUILD A SOURCE PREPARED / CI NOT YET VERIFIED / DEVICE TEST PENDING. Build A pass criterion remains a regular tile at x=4 surviving drag, save, edit exit, and SystemUI restart with zero drop logs.
+
+
 ## Latest Update — 2026-12-26 — Isolation build passed and signed APK verified
 
 - **Source commit:** `d4f3acf9d4c142d7639d8f34c09da3ae8c280d88` implements the reorder boxing guard, QuickTileBox four-column cap, detailed save-shrink item diagnostics, and Available Tiles row-major list repack.
