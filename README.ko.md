@@ -63,3 +63,5 @@ bash scripts/build-release.sh
 ## 라이선스
 
 GPL-3.0. [LICENSE](LICENSE)를 참고하세요. 본 프로젝트는 삼성과 제휴하지 않은 독립 프로젝트입니다.
+
+[Tab Quick Panel](https://github.com/hyeok-yoo/oneui-tab-quickpanel) v0.2.1(Copyright © 2026 Hyeok Yoo)을 바탕으로 2026-12-14부터 One UI 8.5용으로 수정했습니다.

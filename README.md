@@ -63,3 +63,5 @@ The module has no network permission and does not collect or transmit notificati
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE). This is an independent project and is not affiliated with Samsung.
+
+Based on [Tab Quick Panel](https://github.com/hyeok-yoo/oneui-tab-quickpanel) v0.2.1, Copyright © 2026 Hyeok Yoo. Modified for One UI 8.5 since 2026-12-14.
