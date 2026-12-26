@@ -2367,11 +2367,11 @@ final class PortraitQuickSettingsHooks {
 
     
 
-    private static void logOnce(String key, String message) {
+    static void logOnce(String key, String message) {
         if (key != null && LOG_ONCE.add(key)) Util.log("QSGrid: " + message);
     }
 
-    private static void maybeLogBuildInfo() {
+    static void maybeLogBuildInfo() {
         if (buildInfoLogged || AndroidAppHelper.currentApplication() == null) return;
         synchronized (PortraitQuickSettingsHooks.class) {
             if (buildInfoLogged || AndroidAppHelper.currentApplication() == null) return;
