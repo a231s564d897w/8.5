@@ -50,11 +50,11 @@
     "panelItems": {
       "class": "com.android.systemui.samsung.quicksetting.ui.panel.PanelItemStoreImpl",
       "selectedItemsField": "_qsPanelItems",
-      "flowShape": "_qsPanelItems: StateFlowImpl<List<QSPanelItem>>; qsPanelItems: ReadonlyStateFlow wrapper",
+      "flowShape": "_qsPanelItems: outer StateFlowImpl<inner StateFlowImpl<List<QSPanelItem>>>; qsPanelItems: flattened ReadonlyStateFlow<List<QSPanelItem>>",
       "updateMethod": "updateQsPanelItems(List)",
-      "outerStateFlowObserved": false,
-      "innerListFlowObserved": false,
-      "directListStateFlowObserved": true,
+      "outerStateFlowObserved": true,
+      "innerListFlowObserved": true,
+      "directListStateFlowObserved": false,
       "mutableFieldClass": "kotlinx.coroutines.flow.StateFlowImpl",
       "mutableFieldValue": "java.util.List<QSPanelItem>",
       "mutationPaths": [
@@ -71,7 +71,10 @@
         "movement": "coordinates are diagnostic only and are not part of runtime tile identity",
         "drops": "multiset identity difference is emitted only when after.size < before.size",
         "emptyPlaceholder": false
-      }
+      },
+      "initialPayloadMayBeNonList": true,
+      "initialPayloadHandling": "Attach outer observer before validating payload; null/surrogate/wrapper values do not fail registration. Bind the inner StateFlow when available. readCurrentPanelItems reads the nested private flow first and the flattened qsPanelItems ReadonlyStateFlow $$delegate_0 as fallback.",
+      "readOnlyFallback": "PanelItemStoreImpl.qsPanelItems: ReadonlyStateFlow; $$delegate_0: StateFlow; getValue(): List<QSPanelItem>"
     },
     "addTile": {
       "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickPanelViewModelImpl",
@@ -122,11 +125,13 @@
       "resizeConstraints": "GridTileItem concrete interface default; MultiSimPreferredBar declares no resizeConstraints override",
       "composeResizeGate": {
         "lambda": "SpannableGridTileKt$$ExternalSyntheticLambda3.invoke(Object,Object)",
-        "editModeField": "f$2 (MutableState<Boolean>)",
+        "parent": "SpannableGridTileKt.QuickSettingGridTile-fBywRag",
+        "editModeField": "f$2 (MutableState<Boolean>) supplied from EditModeViewModelImpl.editMode.collectAsStateWithLifecycle",
         "animationField": "f$3 (State<Float>; runtime AnimationState)",
-        "booleanSkipGateField": "f$11 (State<Boolean>); true skips ResizeHandle",
-        "resizePredicate": "GridTileItem.isResizeEnabled()",
-        "affordance": "ResizeHandleKt.ResizeHandle-*"
+        "otherStateField": "f$11 (State; not the native resize-enabled Boolean)",
+        "nativeResizeGate": "GridTileItem.isResizeEnabled(): boolean; false branches around ResizeHandleKt.ResizeHandle-*",
+        "affordance": "ResizeHandleKt.ResizeHandle-*",
+        "scopedOverride": "Return true from GridTileItem.isResizeEnabled only for MultiSimPreferredBar inside the portrait lambda invocation after captured f$2.getValue()==true; do not mutate f$2/f$3/f$11"
       }
     }
   },
@@ -165,6 +170,9 @@
     "preprocessorOutputs": "observed in Vector runtime logs",
     "interfaceDeclaration": "verified in supplied SystemUI.apk DEX; MultiSimPreferredBar inherits GridTileItem default methods",
     "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed",
-    "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue"
+    "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue",
+    "panelItemsNesting": "Verified in supplied SystemUI.apk DEX: PanelItemStoreImpl.<init> creates inner MutableStateFlow(EmptyList), then wraps it in outer MutableStateFlow(innerFlow); updateQsPanelItems reads outer.getValue() and writes the List to the inner flow.",
+    "multiSimGate": "Verified in supplied SystemUI.apk DEX: QuickSettingGridTile-fBywRag supplies f$2 from EditModeViewModelImpl.editMode; lambda invokes GridTileItem.isResizeEnabled() and branches around ResizeHandle when false.",
+    "multiSimAnimation": "f$3 is State<Float> and runtime AnimationState, not Boolean; f$11 is another State and is not forced or treated as the native resize predicate."
   }
 }

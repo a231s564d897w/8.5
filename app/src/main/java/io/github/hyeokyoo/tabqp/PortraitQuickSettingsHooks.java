@@ -92,7 +92,8 @@ final class PortraitQuickSettingsHooks {
     private static volatile Object liveGridStore;
     private static volatile Object activeGridSizeFlow;
     private static volatile Object portraitPanelItemsFlow;
-    private static volatile Object activePanelItemsStateFlow;
+    private static volatile Object activePanelItemsOuterFlow;
+    private static volatile Object activePanelItemsListFlow;
     private static volatile Object activeSpannableGridState;
     private static volatile boolean buildInfoLogged;
     private static volatile boolean quickTileBoxEverSeen;
@@ -603,23 +604,109 @@ final class PortraitQuickSettingsHooks {
 
     private static void registerPanelItemListFlow(Object panelStore) {
         if (panelStore == null || !PANEL_STORE.equals(panelStore.getClass().getName())) return;
+
+        Object outerFlow = null;
+        Object outerValue = null;
+        Object innerFlow = null;
+        List<?> currentItems = null;
+        List<?> publicItems = null;
         try {
-            Object stateFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
-            if (stateFlow == null) throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems is null");
-            Object value = XposedHelpers.callMethod(stateFlow, "getValue");
-            if (!(value instanceof List)) {
-                throw new IllegalStateException("_qsPanelItems StateFlowImpl value is not a List");
+            outerFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+            activePanelItemsListFlow = null;
+            if (outerFlow == null) {
+                activePanelItemsOuterFlow = null;
+                logOnce("panel-items-outer-null",
+                        "PanelItemStoreImpl._qsPanelItems is null; registration will retry on the next store update");
+                return;
             }
 
-            activePanelItemsStateFlow = stateFlow;
-            hookGridSizeFlowWriters(stateFlow.getClass());
-            logOnce("panel-items-flow-register-" + System.identityHashCode(stateFlow),
-                    "PanelItemStoreImpl._qsPanelItems direct StateFlowImpl<List<QSPanelItem>> observer attached; "
-                            + "currentCount=" + ((List<?>) value).size());
+            // _qsPanelItems is the outer flow. Hook it before validating the payload:
+            // its initial value is an inner flow (and may temporarily be null/surrogate).
+            activePanelItemsOuterFlow = outerFlow;
+            hookGridSizeFlowWriters(outerFlow.getClass());
+            outerValue = XposedHelpers.callMethod(outerFlow, "getValue");
+            innerFlow = findPanelItemsListFlow(outerValue);
+            activePanelItemsListFlow = innerFlow;
+            if (innerFlow != null) hookGridSizeFlowWriters(innerFlow.getClass());
+
+            currentItems = readListFromFlowValue(outerValue);
+            if (currentItems == null) {
+                publicItems = readPublicPanelItems(panelStore);
+                if (publicItems != null) currentItems = publicItems;
+            }
+
+            logOnce("panel-items-flow-shape-" + System.identityHashCode(outerFlow),
+                    "PanelItemStoreImpl._qsPanelItems observer active"
+                            + " outerClass=" + outerFlow.getClass().getName()
+                            + " outerValue=" + describePanelFlowValue(outerValue)
+                            + " innerFlowClass=" + (innerFlow == null ? "unresolved" : innerFlow.getClass().getName())
+                            + " currentList=" + (currentItems == null ? "not-ready"
+                                    : "List(size=" + currentItems.size() + ")")
+                            + " publicQsPanelItems=" + (publicItems == null ? "unavailable"
+                                    : "List(size=" + publicItems.size() + ")"));
         } catch (Throwable t) {
-            logOnce("panel-items-flow-register-failed",
-                    "PanelItemStoreImpl _qsPanelItems StateFlow registration failed: " + t);
+            // Keep the outer observer registered even when the initial value cannot be read.
+            if (outerFlow != null) {
+                activePanelItemsOuterFlow = outerFlow;
+                try { hookGridSizeFlowWriters(outerFlow.getClass()); } catch (Throwable ignored) { }
+            }
+            logOnce("panel-items-flow-register-failed-" + (outerFlow == null ? "null"
+                            : System.identityHashCode(outerFlow)),
+                    "PanelItemStoreImpl._qsPanelItems observer kept alive despite initial value read failure: "
+                            + t + "; outerValue=" + describePanelFlowValue(outerValue)
+                            + " innerFlowClass=" + (innerFlow == null ? "unresolved" : innerFlow.getClass().getName()));
         }
+    }
+
+    private static boolean isPanelStateFlow(Object value) {
+        if (value == null) return false;
+        for (Class<?> type = value.getClass(); type != null && type != Object.class;
+                type = type.getSuperclass()) {
+            if (type.getName().startsWith("kotlinx.coroutines.flow.")) return true;
+            for (Class<?> iface : type.getInterfaces()) {
+                if (iface.getName().startsWith("kotlinx.coroutines.flow.")) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Object findPanelItemsListFlow(Object outerValue) throws Throwable {
+        Object current = outerValue;
+        for (int depth = 0; depth < 3 && current != null; depth++) {
+            if (current instanceof List || !isPanelStateFlow(current)) return null;
+            Object next = XposedHelpers.callMethod(current, "getValue");
+            if (next instanceof List || next == null) return current;
+            if (!isPanelStateFlow(next)) return current;
+            current = next;
+        }
+        return isPanelStateFlow(current) ? current : null;
+    }
+
+    private static List<?> readListFromFlowValue(Object flowOrList) throws Throwable {
+        Object current = flowOrList;
+        for (int depth = 0; depth < 3 && current != null; depth++) {
+            if (current instanceof List) return (List<?>) current;
+            if (!isPanelStateFlow(current)) return null;
+            current = XposedHelpers.callMethod(current, "getValue");
+        }
+        return current instanceof List ? (List<?>) current : null;
+    }
+
+    private static List<?> readPublicPanelItems(Object panelStore) throws Throwable {
+        if (panelStore == null) return null;
+        Object readOnlyFlow = XposedHelpers.getObjectField(panelStore, "qsPanelItems");
+        Object delegate = null;
+        try { delegate = XposedHelpers.getObjectField(readOnlyFlow, "$$delegate_0"); }
+        catch (Throwable ignored) { }
+        List<?> value = readListFromFlowValue(delegate);
+        if (value != null) return value;
+        return readListFromFlowValue(readOnlyFlow);
+    }
+
+    private static String describePanelFlowValue(Object value) {
+        if (value == null) return "null";
+        if (value instanceof List) return "List(size=" + ((List<?>) value).size() + ")";
+        return value.getClass().getName();
     }
 
     private static void registerGridSizeFlow(Object gridStore) {
@@ -665,16 +752,30 @@ final class PortraitQuickSettingsHooks {
                                 replacePortraitLoadEventItems(param);
                                 return;
                             }
-                            if (param.thisObject == activePanelItemsStateFlow) {
+                            if (param.thisObject == activePanelItemsOuterFlow) {
                                 try {
-                                    Object previous = XposedHelpers.callMethod(param.thisObject, "getValue");
-                                    if (previous instanceof List) {
+                                    Object oldOuterValue = XposedHelpers.callMethod(param.thisObject, "getValue");
+                                    List<?> oldItems = readListFromFlowValue(oldOuterValue);
+                                    param.setObjectExtra("qsgrid_panel_outer_before",
+                                            new Object[]{oldOuterValue,
+                                                    oldItems == null ? null : new ArrayList<>(oldItems)});
+                                } catch (Throwable t) {
+                                    logOnce("panel-flow-outer-before-read",
+                                            "PanelItemStoreImpl outer StateFlow pre-write snapshot unavailable: " + t);
+                                    param.setObjectExtra("qsgrid_panel_outer_before", new Object[]{null, null});
+                                }
+                                return;
+                            }
+                            if (param.thisObject == activePanelItemsListFlow) {
+                                try {
+                                    List<?> previous = readListFromFlowValue(param.thisObject);
+                                    if (previous != null) {
                                         param.setObjectExtra("qsgrid_panel_list_before",
-                                                new ArrayList<>((List<?>) previous));
+                                                new ArrayList<>(previous));
                                     }
                                 } catch (Throwable t) {
-                                    logOnce("panel-flow-before-read",
-                                            "PanelItemStoreImpl._qsPanelItems direct StateFlow pre-write snapshot failed: " + t);
+                                    logOnce("panel-flow-inner-before-read",
+                                            "PanelItemStoreImpl inner List StateFlow pre-write snapshot unavailable: " + t);
                                 }
                                 return;
                             }
@@ -715,20 +816,51 @@ final class PortraitQuickSettingsHooks {
 
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
+                            Object outerBefore = param.getObjectExtra("qsgrid_panel_outer_before");
+                            if (outerBefore instanceof Object[] && param.getThrowable() == null
+                                    && param.thisObject == activePanelItemsOuterFlow) {
+                                try {
+                                    Object[] previous = (Object[]) outerBefore;
+                                    Object nextOuterValue = XposedHelpers.callMethod(param.thisObject, "getValue");
+                                    Object nextInnerFlow = findPanelItemsListFlow(nextOuterValue);
+                                    if (nextInnerFlow != activePanelItemsListFlow) {
+                                        activePanelItemsListFlow = nextInnerFlow;
+                                        if (nextInnerFlow != null) hookGridSizeFlowWriters(nextInnerFlow.getClass());
+                                        logOnce("panel-items-inner-flow-rebound-" + System.identityHashCode(nextInnerFlow),
+                                                "PanelItemStoreImpl outer StateFlow replaced/revealed its inner list flow; "
+                                                        + "observer rebound to "
+                                                        + (nextInnerFlow == null ? "no inner StateFlow" : nextInnerFlow.getClass().getName()));
+                                    }
+                                    List<?> current = readListFromFlowValue(nextOuterValue);
+                                    if (previous[1] instanceof List && current != null) {
+                                        logTileDropTransition("outerStateFlow/" + param.method.getName(),
+                                                (List<?>) previous[1], current);
+                                        recordQuickTileBoxTransition((List<?>) previous[1], current);
+                                    } else if (current != null) {
+                                        logOnce("panel-items-list-ready-" + current.size(),
+                                                "PanelItemStoreImpl selected panel list became available: count="
+                                                        + current.size() + " outerValue=" + describePanelFlowValue(nextOuterValue));
+                                    }
+                                } catch (Throwable t) {
+                                    logOnce("panel-flow-outer-after-read",
+                                            "PanelItemStoreImpl outer StateFlow post-write rebind/read failed: " + t);
+                                }
+                                return;
+                            }
+
                             Object panelBefore = param.getObjectExtra("qsgrid_panel_list_before");
                             if (panelBefore instanceof List && param.getThrowable() == null
-                                    && param.thisObject == activePanelItemsStateFlow) {
+                                    && param.thisObject == activePanelItemsListFlow) {
                                 try {
-                                    Object currentValue = XposedHelpers.callMethod(param.thisObject, "getValue");
-                                    if (currentValue instanceof List) {
-                                        List<?> current = (List<?>) currentValue;
-                                        logTileDropTransition("StateFlowImpl/" + param.method.getName(),
+                                    List<?> current = readListFromFlowValue(param.thisObject);
+                                    if (current != null) {
+                                        logTileDropTransition("innerStateFlow/" + param.method.getName(),
                                                 (List<?>) panelBefore, current);
                                         recordQuickTileBoxTransition((List<?>) panelBefore, current);
                                     }
                                 } catch (Throwable t) {
-                                    logOnce("panel-flow-after-read",
-                                            "PanelItemStoreImpl._qsPanelItems direct StateFlow post-write readback failed: " + t);
+                                    logOnce("panel-flow-inner-after-read",
+                                            "PanelItemStoreImpl inner StateFlow post-write readback failed: " + t);
                                 }
                                 return;
                             }
@@ -2297,12 +2429,39 @@ final class PortraitQuickSettingsHooks {
     static List<?> readCurrentPanelItems(Object panelStore) throws Throwable {
         if (panelStore == null) throw new IllegalArgumentException("PanelItemStoreImpl is null");
 
-        Object stateFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
-        Object value = XposedHelpers.callMethod(stateFlow, "getValue");
-        if (!(value instanceof List)) {
-            throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems StateFlowImpl value is not a List");
+        Object outerFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+        Object outerValue = outerFlow == null ? null : XposedHelpers.callMethod(outerFlow, "getValue");
+        List<?> items = readListFromFlowValue(outerValue);
+        if (items != null) return items;
+
+        Object readOnlyFlow = null;
+        Object readOnlyDelegate = null;
+        Object readOnlyValue = null;
+        try {
+            readOnlyFlow = XposedHelpers.getObjectField(panelStore, "qsPanelItems");
+            try { readOnlyDelegate = XposedHelpers.getObjectField(readOnlyFlow, "$$delegate_0"); }
+            catch (Throwable ignored) { }
+            items = readListFromFlowValue(readOnlyDelegate);
+            if (items != null) return items;
+            items = readListFromFlowValue(readOnlyFlow);
+            if (items != null) return items;
+            if (readOnlyDelegate != null && isPanelStateFlow(readOnlyDelegate)) {
+                readOnlyValue = XposedHelpers.callMethod(readOnlyDelegate, "getValue");
+            }
+        } catch (Throwable ignored) { }
+
+        Object innerValue = null;
+        if (isPanelStateFlow(outerValue)) {
+            try { innerValue = XposedHelpers.callMethod(outerValue, "getValue"); }
+            catch (Throwable ignored) { }
         }
-        return (List<?>) value;
+        throw new IllegalStateException("PanelItemStoreImpl selected panel list is not ready"
+                + "; _qsPanelItems=" + describePanelFlowValue(outerFlow)
+                + "; outerValue=" + describePanelFlowValue(outerValue)
+                + "; innerValue=" + describePanelFlowValue(innerValue)
+                + "; qsPanelItems=" + describePanelFlowValue(readOnlyFlow)
+                + "; qsPanelItems.delegate=" + describePanelFlowValue(readOnlyDelegate)
+                + "; qsPanelItems.value=" + describePanelFlowValue(readOnlyValue));
     }
 
     
@@ -2431,8 +2590,21 @@ final class PortraitQuickSettingsHooks {
             List<?> items, int rendererColumnsBefore, int rendererColumnsEffective) {
         int maxXPlusWidth = 0;
         int sentinelCount = 0;
+        int quickTileBoxCount = 0;
+        List<String> quickTileBoxIds = new ArrayList<>();
         List<String> sample = new ArrayList<>();
         for (Object item : items) {
+            if (isQuickTileBox(item)) {
+                quickTileBoxCount++;
+                Object tile = item;
+                try {
+                    Object wrapped = XposedHelpers.getObjectField(item, "gridTileItem");
+                    if (wrapped != null) tile = wrapped;
+                } catch (Throwable ignored) { }
+                String id = persistedIdentity(item);
+                if (id == null || id.isEmpty() || id.startsWith("<")) id = saveItemIdentity(tile);
+                quickTileBoxIds.add(id);
+            }
             try {
                 int x;
                 int y;
@@ -2448,9 +2620,7 @@ final class PortraitQuickSettingsHooks {
                 }
                 width = XposedHelpers.getIntField(item, "spanWidth");
                 height = XposedHelpers.getIntField(item, "spanHeight");
-                if (sample.size() < 8) {
-                    sample.add("(" + x + "," + y + "," + width + "," + height + ")");
-                }
+                if (sample.size() < 8) sample.add("(" + x + "," + y + "," + width + "," + height + ")");
                 if (x < 0 || y < 0) {
                     // Samsung uses (-1,-1) for unplaced available items. Preserve them as-is.
                     sentinelCount++;
@@ -2458,7 +2628,7 @@ final class PortraitQuickSettingsHooks {
                 }
                 maxXPlusWidth = Math.max(maxXPlusWidth, x + width);
             } catch (Throwable ignored) {
-                sample.add("(?,?,?,?)");
+                if (sample.size() < 8) sample.add("(?,?,?,?)");
             }
         }
         logOnce("available-snapshot-" + items.size() + "-" + rendererColumnsEffective,
@@ -2466,6 +2636,8 @@ final class PortraitQuickSettingsHooks {
                         + " rendererColsBefore=" + rendererColumnsBefore
                         + " rendererColsEffective=" + rendererColumnsEffective
                         + " itemCount=" + items.size() + " sentinelCount=" + sentinelCount
+                        + " QuickTileBoxCount=" + quickTileBoxCount
+                        + " QuickTileBoxIds=" + quickTileBoxIds
                         + " sample=" + sample + " maxX+W(valid only)=" + maxXPlusWidth);
     }
 

@@ -175,20 +175,22 @@ jobs:
 
           IMPORTANT:
           This is the single combined One UI 8.5 portrait QS fix and diagnostic build.
-          It observes the direct PanelItemStoreImpl._qsPanelItems StateFlowImpl<List<QSPanelItem>>
-          setter, covering mapQsPanelItems, mapNotNullQsPanelItems, updateItem, updateQsPanelItems,
-          reorder, and resize writers. Every real list decrease emits a multiset identity diff with
-          before/after tile IDs and coordinates; list growth is never labeled as a drop. saveTiles
-          compares persisted GridTileData type|spec identities, including QuickTileBox.
-          AvailableGridTilesKt.TileContent receives the selected portrait column count directly.
-          Unplaced sentinel coordinates remain untouched and are excluded from valid-grid bounds.
-          QuickTileBox's native visibility predicate is forced false only for empty portrait boxes;
-          populated boxes retain the native result and report their real position/overlaps.
-          MultiSimPreferredBar uses the DEX-verified f\$11 Boolean Compose gate (not f\$3 AnimationState),
-          with a maximum resize width matching selected portrait columns; its default span stays 4x1.
-          Application/caller diagnostics target the actual One UI Application class and first real
-          com.android.systemui frame. Landscape remains stock. Device runtime remains unverified
-          pending the single combined one-session phone test.
+          It observes both PanelItemStoreImpl._qsPanelItems flows: the outer StateFlowImpl holds
+          the inner StateFlowImpl<List<QSPanelItem>>, and updateQsPanelItems writes to the inner flow.
+          Registration remains active before a List is available; readCurrentPanelItems also falls
+          back to the flattened qsPanelItems ReadonlyStateFlow. Every real list decrease emits an
+          identity diff with before/after tile IDs and coordinates; growth is never labeled a drop.
+          saveTiles compares persisted GridTileData type|spec identities, including QuickTileBox.
+          AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
+          QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
+          QuickTileBox is forced hidden only when empty in portrait; populated boxes retain native
+          visibility and report their actual position/overlaps.
+          MultiSimPreferredBar uses captured edit-mode State and the native
+          GridTileItem.isResizeEnabled() gate before ResizeHandleKt.ResizeHandle-*.
+          The animation State and other captured State are never mutated. Its inherited resize
+          maximum follows selected portrait columns while default span stays 4x1.
+          Application/caller diagnostics remain fixed; GridStore 5x5/5x10 writes are unchanged.
+          Hooks remain portrait-only; landscape remains stock. Device runtime verification pending.
           EOF
 
           {
@@ -202,7 +204,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: direct StateFlow list-shrink identity diff + saveTiles type/spec comparison, empty QuickTileBox portrait suppression and position/overlap probes, Available Tiles selected-column renderer + sentinel preservation, DEX-verified Multi-SIM f\$11 resize gate/max width, Application/caller probe corrections; portrait-only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested outer/inner StateFlow observer with flattened readonly fallback, shrink-only tile identity diff and saveTiles type/spec comparison, empty QuickTileBox portrait suppression plus position/overlap and Available Tiles identity probes, selected-column Available Tiles renderer with sentinel preservation, captured edit-mode State scoped to the native GridTileItem.isResizeEnabled() gate for Multi-SIM, inherited selected-column resize maximum with 4x1 default span, Application/caller probe corrections; portrait-only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

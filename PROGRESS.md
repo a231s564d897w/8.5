@@ -1,5 +1,19 @@
 # Project Progress
 
+## Latest Update — 2026-12-27 — Correct nested QS flow and native Multi-SIM resize gate
+
+- **Trigger:** Vector archive `Vector-logs-release-20261227-053914.zip`, SystemUI PID 4825, 05:37:45–05:39:09, source SHA `8b5c6d83e2f39e3eaf3d47023f1b00c498215c23`.
+- **Confirmed regression:** direct-list `_qsPanelItems.getValue()` rejected its actual inner-flow payload at 05:37:47.878. That one false assumption disabled edit-time normalization, update/save snapshots, QuickTileBox wrapper lookup, and Multi-SIM committed-span capture.
+- **DEX correction:** `PanelItemStoreImpl.<init>()` creates an inner `StateFlowImpl<List<QSPanelItem>>` and stores it inside an outer `StateFlowImpl` at `_qsPanelItems`. `updateQsPanelItems(List)` reads the outer value and writes to the inner flow. The public `qsPanelItems` is a flattened `ReadonlyStateFlow` whose `$$delegate_0` exposes the current List. The observer now attaches to the outer flow before payload validation, binds/rebinds the inner writer, tolerates null/non-list initial payloads, and uses the flattened public flow as a read fallback.
+- **Multi-SIM DEX correction:** parent `QuickSettingGridTile-fBywRag` supplies lambda `f$2` from `EditModeViewModelImpl.editMode.collectAsStateWithLifecycle`. `f$3` is the Float animation State (runtime `AnimationState`); `f$11` is another State. The actual gate is `GridTileItem.isResizeEnabled()`: false skips `ResizeHandleKt.ResizeHandle-*`. The override is scoped to Multi-SIM inside the same portrait lambda invocation after the captured edit-mode State is true. No captured State is mutated.
+- **QuickTileBox:** wrapper and overlap resolution now use the nested selected-list flow and flattened fallback. `AVAIL_SNAP` additionally reports `QuickTileBoxCount` and IDs, without altering coordinates or repacking sentinels.
+- **Preserved:** SystemUIApplicationImpl latch, one QSGrid prefix, real SystemUI caller filtering, selected five-column Available Tiles renderer argument, untouched (-1,-1) sentinel positions, and already-correct 5x5/5x10 GridStore writes.
+- **Verification:** CI run `52014519273` stopped on three source-test expectation mismatches; run `52014654308` passed 43/44 tests and exposed one brittle literal assertion on the doubled-dollar ReadonlyStateFlow delegate name. The fallback itself is present in Java; the host check now verifies the read-only flow/delegate access structurally without relying on a dollar-escaped literal. Release compilation, signing, and APK inspection have not yet run for this commit. Device verification remains pending.
+
+---
+
+# Project Progress
+
 ## Latest Update — 2026-12-27 — Combined Vector 0.7.0-qs-test(21) regression correction
 
 - **Base:** `qs-fixes-2-staging` at `7680deac06bad235e4f84aa7ada923f2c1527d1c`, matching the logged BuildInfo SHA `a18d465f2f8cc7775224befbad100a1075ee405f`. The old `main` branch was not modified.

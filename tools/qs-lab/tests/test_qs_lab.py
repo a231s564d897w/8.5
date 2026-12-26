@@ -216,26 +216,50 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         cls.resize = (base / "PortraitResizeHooks.java").read_text()
         cls.main = (base / "MainHook.java").read_text()
 
-    def test_panel_item_observer_tracks_single_level_list_stateflow(self):
-        self.assertIn("activePanelItemsStateFlow", self.qs)
-        self.assertNotIn("activePanelItemsOuterFlow", self.qs)
-        self.assertNotIn("activePanelItemsListFlow", self.qs)
-        self.assertNotIn("readPanelListFromStateFlow", self.qs)
+    def test_panel_item_observer_tracks_outer_and_inner_stateflows_without_initial_list(self):
+        self.assertIn("activePanelItemsOuterFlow", self.qs)
+        self.assertIn("activePanelItemsListFlow", self.qs)
+        self.assertIn("findPanelItemsListFlow", self.qs)
+        self.assertIn("readListFromFlowValue", self.qs)
+        self.assertIn("observer kept alive despite initial value read failure", self.qs)
+        self.assertNotIn("activePanelItemsStateFlow", self.qs)
+
+    def test_current_panel_reader_unwraps_private_nested_flow_and_readonly_fallback(self):
         reader = self.qs[self.qs.index("static List<?> readCurrentPanelItems"):
                           self.qs.index("private static boolean sameGeometry")]
-        self.assertEqual(reader.count('callMethod(stateFlow, "getValue")'), 1)
+        self.assertIn('getObjectField(panelStore, "_qsPanelItems")', reader)
+        self.assertIn("readListFromFlowValue(outerValue)", reader)
+        self.assertIn("getObjectField(readOnlyFlow,", reader)
+        self.assertIn("readOnlyDelegate", reader)
+        self.assertIn("PanelItemStoreImpl selected panel list is not ready", reader)
 
-    def test_multi_sim_gate_uses_boolean_f11_not_float_animation_f3(self):
+    def test_flow_writer_observes_outer_rebind_and_inner_list_mutations(self):
+        self.assertIn('qsgrid_panel_outer_before', self.qs)
+        self.assertIn('qsgrid_panel_list_before', self.qs)
+        self.assertIn('activePanelItemsListFlow = nextInnerFlow;', self.qs)
+        self.assertIn('logTileDropTransition("innerStateFlow/"', self.qs)
+
+    def test_multi_sim_uses_real_native_predicate_and_captured_edit_mode_state(self):
+        self.assertIn('getObjectField(param.thisObject, "f$2")', self.resize)
+        self.assertIn('getObjectField(param.thisObject, "f$3")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
-        self.assertIn("f$11=", self.resize)
-        self.assertIn("f$3Class=", self.resize)
-        self.assertNotIn("MULTISIM_FORCED_FALSE_STATE.set(state3)", self.resize)
+        self.assertIn("GridTileItem.isResizeEnabled()", self.resize)
+        self.assertIn('"MULTISIM_PREDICATE: tile=MultiSimPreferredBar native="', self.resize)
+        self.assertIn("param.setResult(Boolean.TRUE);", self.resize)
+        self.assertIn("Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())", self.resize)
+        self.assertNotIn("MULTISIM_FORCED_FALSE_STATE", self.resize)
+        self.assertNotIn("ensureMultiSimStateGetterHook", self.resize)
 
     def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
         self.assertIn("rendererColsEffective=", self.qs)
         self.assertIn("sentinelCount=", self.qs)
         self.assertIn("x < 0 || y < 0", self.qs)
         self.assertIn("param.args[3] = effectiveColumns;", self.qs)
+
+    def test_available_snapshot_reports_quick_tile_box_identity(self):
+        self.assertIn("QuickTileBoxCount=", self.qs)
+        self.assertIn("QuickTileBoxIds=", self.qs)
+        self.assertIn("isQuickTileBox(item)", self.qs)
 
     def test_available_tiles_applied_log_does_not_suppress_snapshot(self):
         self.assertIn('logOnce("available-applied-"', self.qs)
@@ -277,11 +301,10 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn("if (key != null && LOG_ONCE.add(key)) Util.log(message);", self.qs)
         self.assertNotIn('Util.log("QSGrid: " + message)', self.qs)
 
-    def test_build_info_escapes_compose_field_dollar_for_shell(self):
+    def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
-        self.assertIn(r"f\$11 Boolean Compose gate", workflow)
-        self.assertIn(r"f\$11 resize gate/max width", workflow)
-        self.assertIn(r"f\$3 AnimationState", workflow)
+        self.assertIn("captured edit-mode State", workflow)
+        self.assertIn("GridTileItem.isResizeEnabled() gate", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)
 
