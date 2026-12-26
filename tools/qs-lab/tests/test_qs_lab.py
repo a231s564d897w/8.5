@@ -206,5 +206,90 @@ class NativeEditorLifecycleTests(unittest.TestCase):
             assert_geometry_sources_agree(renderer=8, edit_focus=8, grid_store=4, reorder=8)
 
 
+
+class RuntimeSourceProbeRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        repo_root = ROOT.parents[1]
+        base = repo_root / "app/src/main/java/io/github/hyeokyoo/tabqp"
+        cls.qs = (base / "PortraitQuickSettingsHooks.java").read_text()
+        cls.resize = (base / "PortraitResizeHooks.java").read_text()
+        cls.main = (base / "MainHook.java").read_text()
+
+    def test_panel_item_observer_tracks_single_level_list_stateflow(self):
+        self.assertIn("activePanelItemsStateFlow", self.qs)
+        self.assertNotIn("activePanelItemsOuterFlow", self.qs)
+        self.assertNotIn("activePanelItemsListFlow", self.qs)
+        self.assertNotIn("readPanelListFromStateFlow", self.qs)
+        reader = self.qs[self.qs.index("static List<?> readCurrentPanelItems"):
+                          self.qs.index("private static boolean sameGeometry")]
+        self.assertEqual(reader.count('callMethod(stateFlow, "getValue")'), 1)
+
+    def test_multi_sim_gate_uses_boolean_f11_not_float_animation_f3(self):
+        self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
+        self.assertIn("f$11=", self.resize)
+        self.assertIn("f$3Class=", self.resize)
+        self.assertNotIn("MULTISIM_FORCED_FALSE_STATE.set(state3)", self.resize)
+
+    def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
+        self.assertIn("rendererColsEffective=", self.qs)
+        self.assertIn("sentinelCount=", self.qs)
+        self.assertIn("x < 0 || y < 0", self.qs)
+        self.assertIn("param.args[3] = effectiveColumns;", self.qs)
+
+    def test_available_tiles_applied_log_does_not_suppress_snapshot(self):
+        self.assertIn('logOnce("available-applied-"', self.qs)
+        self.assertIn('logOnce("available-snapshot-"', self.qs)
+
+    def test_empty_quick_tile_box_native_show_result_is_forced_false(self):
+        self.assertIn("if (innerCount == 0)", self.qs)
+        self.assertIn("param.setResult(Boolean.FALSE);", self.qs)
+        self.assertIn("findQuickTileBoxPanelWrapper(model)", self.qs)
+
+    def test_tile_drop_identity_diff_never_emits_unresolved_placeholder(self):
+        self.assertNotIn("identity diff unresolved", self.qs)
+        self.assertIn('return "obj@" + Integer.toHexString(System.identityHashCode(tile));', self.qs)
+        self.assertNotIn("findRemovedSaveItems(", self.qs)
+
+    def test_tile_drop_probe_only_reports_actual_list_decreases(self):
+        self.assertIn("after.size() >= before.size()) return;", self.qs)
+        self.assertIn("beforeItems=", self.qs)
+        self.assertIn("afterItems=", self.qs)
+        self.assertNotIn("boolean protectedChange", self.qs)
+
+    def test_save_diff_compares_persisted_type_and_spec_including_quick_tile_box(self):
+        self.assertIn("snapshotPersistedIdentityItems(expectedPersisted)", self.qs)
+        self.assertIn('return type + "|" + spec;', self.qs)
+        report = self.qs[self.qs.index("private static void reportCommitDataChangedSaveMismatch"):
+                         self.qs.index("private static boolean isCommitDataChangedCall")]
+        self.assertIn("if (!isFilteredByCommitDataChanged(item))", report)
+        self.assertNotIn("isNonPersistedDynamicItem", report)
+
+    def test_caller_probe_skips_stack_and_obfuscated_hook_trampolines(self):
+        self.assertIn('className.equals("dalvik.system.VMStack")', self.qs)
+        self.assertIn("(simpleName.length() <= 2 && methodName.length() <= 2)", self.qs)
+        self.assertIn('className.startsWith("com.android.systemui.")', self.qs)
+        caller = self.qs[self.qs.index("private static String findGridSizeWriterCaller"):
+                          self.qs.index("private static boolean isGridStoreOwnedByPanel")]
+        self.assertIn("return topCallerFrames(1);", caller)
+
+    def test_log_once_does_not_duplicate_the_qsgrid_tag(self):
+        self.assertIn("if (key != null && LOG_ONCE.add(key)) Util.log(message);", self.qs)
+        self.assertNotIn('Util.log("QSGrid: " + message)', self.qs)
+
+    def test_build_info_escapes_compose_field_dollar_for_shell(self):
+        workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
+        self.assertIn(r"f\$11 Boolean Compose gate", workflow)
+        self.assertIn(r"f\$11 resize gate/max width", workflow)
+        self.assertIn(r"f\$3 AnimationState", workflow)
+        self.assertNotIn("f$11 Boolean Compose gate", workflow)
+        self.assertNotIn("f$3 AnimationState", workflow)
+
+    def test_application_latch_uses_verified_one_ui_85_application_class(self):
+        self.assertIn("com.android.systemui.application.impl.SystemUIApplicationImpl", self.main)
+        self.assertIn("lpparam.appInfo.className", self.main)
+        self.assertNotIn('findAndHookMethod("com.android.systemui.SystemUIApplication"', self.main)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

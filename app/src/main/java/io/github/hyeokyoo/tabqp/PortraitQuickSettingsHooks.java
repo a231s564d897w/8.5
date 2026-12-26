@@ -236,17 +236,14 @@ final class PortraitQuickSettingsHooks {
                     int originalColumns = (Integer) param.args[3];
                     int selected = Prefs.portraitColumns();
                     List<?> items = (List<?>) param.args[1];
-                    if (!availableRendererLogged) {
-                        availableRendererLogged = true;
-                        logAvailableTilesSnapshot(items, originalColumns);
-                    }
-                    if (selected >= GridColumns.MIN && selected <= GridColumns.MAX) {
-                        param.args[3] = selected;
-                        logOnce("available-applied-" + items.size() + "-" + selected,
-                                "AvailableTiles applied: items=" + items.size() + ", "
-                                        + originalColumns + "->" + selected
-                                        + " source=AvailableGridTilesKt.TileContent");
-                    }
+                    int effectiveColumns = selected >= GridColumns.MIN && selected <= GridColumns.MAX
+                            ? selected : originalColumns;
+                    param.args[3] = effectiveColumns;
+                    logOnce("available-applied-" + items.size() + "-" + effectiveColumns,
+                            "AvailableTiles applied: items=" + items.size() + ", "
+                                    + originalColumns + "->" + effectiveColumns
+                                    + " source=AvailableGridTilesKt.TileContent");
+                    logAvailableTilesSnapshot(items, originalColumns, effectiveColumns);
                     enterGridRendererScope(param, true);
                 }
 
@@ -607,15 +604,21 @@ final class PortraitQuickSettingsHooks {
     private static void registerPanelItemListFlow(Object panelStore) {
         if (panelStore == null || !PANEL_STORE.equals(panelStore.getClass().getName())) return;
         try {
-            Object flow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
-            if (flow == null) throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems is null");
-            // The field itself is the StateFlowImpl. Filter writers by this exact identity;
-            // getValue() is the List payload, not the flow object.
-            activePanelItemsStateFlow = flow;
-            hookGridSizeFlowWriters(flow.getClass());
+            Object stateFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+            if (stateFlow == null) throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems is null");
+            Object value = XposedHelpers.callMethod(stateFlow, "getValue");
+            if (!(value instanceof List)) {
+                throw new IllegalStateException("_qsPanelItems StateFlowImpl value is not a List");
+            }
+
+            activePanelItemsStateFlow = stateFlow;
+            hookGridSizeFlowWriters(stateFlow.getClass());
+            logOnce("panel-items-flow-register-" + System.identityHashCode(stateFlow),
+                    "PanelItemStoreImpl._qsPanelItems direct StateFlowImpl<List<QSPanelItem>> observer attached; "
+                            + "currentCount=" + ((List<?>) value).size());
         } catch (Throwable t) {
-            logOnce("panel-items-flow-register",
-                    "PanelItemStoreImpl._qsPanelItems backing StateFlow registration failed: " + t);
+            logOnce("panel-items-flow-register-failed",
+                    "PanelItemStoreImpl _qsPanelItems StateFlow registration failed: " + t);
         }
     }
 
@@ -671,11 +674,12 @@ final class PortraitQuickSettingsHooks {
                                     }
                                 } catch (Throwable t) {
                                     logOnce("panel-flow-before-read",
-                                            "PanelItemStore backing StateFlow pre-write snapshot failed: " + t);
+                                            "PanelItemStoreImpl._qsPanelItems direct StateFlow pre-write snapshot failed: " + t);
                                 }
                                 return;
                             }
-                            if (param.thisObject != activeGridSizeFlow
+
+                                if (param.thisObject != activeGridSizeFlow
                                     || !isActivePortraitGridStore(liveGridStore)
                                     || param.args == null || param.args.length <= valueIndex) {
                                 return;
@@ -712,22 +716,26 @@ final class PortraitQuickSettingsHooks {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             Object panelBefore = param.getObjectExtra("qsgrid_panel_list_before");
-                            if (panelBefore instanceof List && param.getThrowable() == null) {
+                            if (panelBefore instanceof List && param.getThrowable() == null
+                                    && param.thisObject == activePanelItemsStateFlow) {
                                 try {
-                                    Object current = XposedHelpers.callMethod(param.thisObject, "getValue");
-                                    if (current instanceof List) {
-                                        logTileDropTransition(param.method.getName(),
-                                                (List<?>) panelBefore, (List<?>) current);
-                                        recordQuickTileBoxTransition((List<?>) panelBefore, (List<?>) current);
+                                    Object currentValue = XposedHelpers.callMethod(param.thisObject, "getValue");
+                                    if (currentValue instanceof List) {
+                                        List<?> current = (List<?>) currentValue;
+                                        logTileDropTransition("StateFlowImpl/" + param.method.getName(),
+                                                (List<?>) panelBefore, current);
+                                        recordQuickTileBoxTransition((List<?>) panelBefore, current);
                                     }
                                 } catch (Throwable t) {
                                     logOnce("panel-flow-after-read",
-                                            "PanelItemStore backing StateFlow post-write readback failed: " + t);
+                                            "PanelItemStoreImpl._qsPanelItems direct StateFlow post-write readback failed: " + t);
                                 }
                                 return;
                             }
 
-                            Object loadRestore = param.getObjectExtra("tabqp_load_event_restore");
+                            
+
+                                Object loadRestore = param.getObjectExtra("tabqp_load_event_restore");
                             if (loadRestore instanceof Object[] && param.getThrowable() == null) {
                                 Object[] details = (Object[]) loadRestore;
                                 try {
@@ -908,15 +916,10 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static String findGridSizeWriterCaller() {
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String className = frame.getClassName();
-            if (className.startsWith("com.android.systemui.samsung.quicksetting.")
-                    && !className.equals(PortraitQuickSettingsHooks.class.getName())) {
-                return className + "#" + frame.getMethodName();
-            }
-        }
-        return "unresolved";
+        return topCallerFrames(1);
     }
+
+    
 
     private static boolean isGridStoreOwnedByPanel(Object gridStore, Object panelStore) {
         if (gridStore == null || panelStore == null
@@ -1255,7 +1258,7 @@ final class PortraitQuickSettingsHooks {
             XposedBridge.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
-                    ACTIVE_QUICK_TILE_BOX_MODEL.set(param.args[2]);
+                    if (isPortrait()) ACTIVE_QUICK_TILE_BOX_MODEL.set(param.args[2]);
                 }
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
@@ -1274,21 +1277,42 @@ final class PortraitQuickSettingsHooks {
             XposedBridge.hookMethod(method, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
+                    if (!isPortrait()) return;
                     Object model = ACTIVE_QUICK_TILE_BOX_MODEL.get();
                     int innerCount = model == null ? -1 : quickTileBoxInnerCount(model);
-                    boolean visible = Boolean.TRUE.equals(param.getResult());
-                    String event = visible ? "SHOWN" : "HIDDEN_EMPTY";
-                    logOnce("qtb-native-visibility-" + event + "-" + innerCount,
-                            "TILE_BOX: event=" + event + " innerCount=" + innerCount
-                                    + " pos=? shifted=0 overlapping=[] caller=" + topCallerFrames(1));
-                    if (visible) quickTileBoxEverSeen = true;
+                    Object wrapper = findQuickTileBoxPanelWrapper(model);
+                    String position = wrapper == null ? "unresolved" : quickTileBoxPosition(wrapper);
+                    List<String> overlaps = Collections.emptyList();
+                    if (wrapper != null && selectedPanelStore != null) {
+                        try {
+                            overlaps = findQuickTileBoxOverlaps(readCurrentPanelItems(selectedPanelStore));
+                        } catch (Throwable ignored) { }
+                    }
+
+                    boolean nativeVisible = Boolean.TRUE.equals(param.getResult());
+                    boolean visible = nativeVisible;
+                    if (innerCount == 0) {
+                        // Empty-box suppression is unconditional in portrait, including edit-mode transitions.
+                        param.setResult(Boolean.FALSE);
+                        visible = false;
+                    }
+                    String event = innerCount == 0 ? "HIDDEN_EMPTY"
+                            : visible ? "SHOWN" : "HIDDEN";
+                    String key = "qtb-native-visibility-" + event + "-" + innerCount
+                            + "-" + position + "-" + overlaps;
+                    logOnce(key, "TILE_BOX: event=" + event + " innerCount=" + innerCount
+                            + " nativeResult=" + nativeVisible + " finalResult=" + visible
+                            + " pos=" + position + " shifted=0 overlapping=" + overlaps
+                            + " caller=" + topCallerFrames(1));
+                    if (visible && innerCount > 0) quickTileBoxEverSeen = true;
                 }
             });
             visibilityCount++;
         }
         if (visibilityCount == 0) throw new NoSuchMethodException("QuickTileBoxKt.QuickTileBox$lambda$0(State)");
         logOnce("qtb-native-visibility-hook",
-                "QuickTileBoxKt composable and native hide/show predicate hooks installed");
+                "QuickTileBoxKt native visibility predicate now suppresses empty portrait boxes; "
+                        + "position and overlap diagnostics use the selected QSPanelItem wrapper");
     }
 
     private static void hookCommitDataChangedScope(ClassLoader loader) throws Exception {
@@ -1857,35 +1881,100 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static void reportCommitDataChangedSaveMismatch(List<?> saveItems) {
-        if (!isCommitDataChangedCall()) return;
+        if (!isCommitDataChangedCall() || saveItems == null) return;
         Object panelStore = selectedPanelStore;
         if (panelStore == null || !PANEL_STORE.equals(panelStore.getClass().getName())) return;
         try {
             List<?> currentPanel = readCurrentPanelItems(panelStore);
             List<Object> expectedPersisted = new ArrayList<>(currentPanel.size());
+            // DEX-verified Samsung filtering: Multi-SIM and QuickControlBar only.
+            // QuickTileBox is persisted as GridTileData and must remain in this comparison.
             for (Object item : currentPanel) {
-                if (!isFilteredByCommitDataChanged(item) && !isNonPersistedDynamicItem(item)) {
-                    expectedPersisted.add(item);
-                }
+                if (!isFilteredByCommitDataChanged(item)) expectedPersisted.add(item);
             }
-            List<SaveItemSnapshot> missing = findRemovedSnapshotList(
-                    snapshotSaveItems(expectedPersisted), snapshotSaveItems(saveItems));
-            if (missing.isEmpty() && expectedPersisted.size() == saveItems.size()) return;
+
+            List<SaveItemSnapshot> expected = snapshotPersistedIdentityItems(expectedPersisted);
+            List<SaveItemSnapshot> saved = snapshotPersistedIdentityItems(saveItems);
+            List<SaveItemSnapshot> missing = findRemovedSnapshotList(expected, saved);
+            if (missing.isEmpty()) return;
 
             List<String> details = new ArrayList<>(missing.size());
+            List<String> beforeDetails = new ArrayList<>(expected.size());
+            List<String> savedDetails = new ArrayList<>(saved.size());
             for (SaveItemSnapshot item : missing) details.add(item.detail);
-            if (details.isEmpty()) {
-                details.add("<identity diff unresolved; expected="
-                        + expectedPersisted.size() + ", saved=" + saveItems.size() + ">");
-            }
-            String key = "saveTiles-drop-" + expectedPersisted.size() + "-" + saveItems.size() + "-" + details;
-            logOnce(key, "TILE_DROP: source=saveTiles " + expectedPersisted.size() + "->"
-                    + saveItems.size() + " removed=" + details
-                    + " caller=" + topCallerFrames(3));
+            for (SaveItemSnapshot item : expected) beforeDetails.add(shortTileDetail(item));
+            for (SaveItemSnapshot item : saved) savedDetails.add(shortTileDetail(item));
+
+            String key = "saveTiles-drop-" + expected.size() + "-" + saved.size()
+                    + "-" + details + "-" + savedDetails;
+            logOnce(key, "TILE_DROP: source=saveTiles " + expected.size()
+                    + "->" + saved.size() + " removed=" + details
+                    + " beforeItems=" + beforeDetails
+                    + " savedItems=" + savedDetails
+                    + " caller=" + topCallerFrames(1));
         } catch (Throwable t) {
             Util.log("commitDataChanged pre-save list comparison skipped: " + t);
         }
     }
+
+    private static List<SaveItemSnapshot> snapshotPersistedIdentityItems(List<?> items) {
+        List<SaveItemSnapshot> base = snapshotSaveItems(items);
+        List<SaveItemSnapshot> result = new ArrayList<>(base.size());
+        for (int i = 0; i < base.size(); i++) {
+            SaveItemSnapshot snapshot = base.get(i);
+            String identity = persistedIdentity(items.get(i));
+            result.add(new SaveItemSnapshot(identity,
+                    snapshot.detail + ", persistKey=" + identity,
+                    snapshot.isQuickTileBox, snapshot.x, snapshot.y,
+                    snapshot.width, snapshot.height));
+        }
+        return result;
+    }
+
+    private static String persistedIdentity(Object item) {
+        if (item == null) return "<null>";
+        try {
+            if (GRID_TILE_DATA.equals(item.getClass().getName())) {
+                return String.valueOf(XposedHelpers.getObjectField(item, "type"))
+                        + "|" + String.valueOf(XposedHelpers.getObjectField(item, "spec"));
+            }
+        } catch (Throwable ignored) { }
+
+        Object tile = item;
+        try {
+            Object wrapped = XposedHelpers.getObjectField(item, "gridTileItem");
+            if (wrapped != null) tile = wrapped;
+        } catch (Throwable ignored) { }
+
+        String type = null;
+        try {
+            Object value = XposedHelpers.callMethod(tile, "getType");
+            if (value instanceof String) type = (String) value;
+        } catch (Throwable ignored) { }
+        if (type == null || type.isEmpty()) type = tile.getClass().getSimpleName();
+
+        String spec = readStringField(tile, "spec");
+        if (spec == null) {
+            try {
+                Object child = XposedHelpers.getObjectField(tile, "tile");
+                spec = child == null ? null : readStringField(child, "spec");
+            } catch (Throwable ignored) { }
+        }
+        if (spec == null) spec = "";
+        return type + "|" + spec;
+    }
+
+    private static String readStringField(Object object, String name) {
+        if (object == null) return null;
+        try {
+            Object value = XposedHelpers.getObjectField(object, name);
+            return value instanceof String ? (String) value : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    
 
     private static boolean isCommitDataChangedCall() {
         Integer depth = COMMIT_DATA_CHANGED_DEPTH.get();
@@ -1908,43 +1997,28 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static void logTileDropTransition(String source, List<?> before, List<?> after) {
-        if (before == null || after == null) return;
+        if (before == null || after == null || after.size() >= before.size()) return;
+
         List<SaveItemSnapshot> previous = snapshotSaveItems(before);
         List<SaveItemSnapshot> current = snapshotSaveItems(after);
         List<SaveItemSnapshot> removed = findRemovedSnapshotList(previous, current);
-        Map<String, SaveItemSnapshot> currentByKey = new HashMap<>();
-        for (SaveItemSnapshot item : current) currentByKey.put(item.key, item);
+        List<String> removedDetails = new ArrayList<>(removed.size());
+        List<String> beforeDetails = new ArrayList<>(previous.size());
+        List<String> afterDetails = new ArrayList<>(current.size());
+        for (SaveItemSnapshot item : removed) removedDetails.add(shortTileDetail(item));
+        for (SaveItemSnapshot item : previous) beforeDetails.add(shortTileDetail(item));
+        for (SaveItemSnapshot item : current) afterDetails.add(shortTileDetail(item));
 
-        SaveItemSnapshot oldBox = findQuickTileBoxSnapshot(previous);
-        SaveItemSnapshot newBox = oldBox == null ? null : currentByKey.get(oldBox.key);
-        boolean boxExpanded = oldBox != null && newBox != null && newBox.width > oldBox.width;
-        List<String> details = new ArrayList<>();
-        for (SaveItemSnapshot item : removed) details.add(shortTileDetail(item));
-
-        boolean protectedChange = !removed.isEmpty() && anyProtectedSnapshot(removed);
-        for (SaveItemSnapshot old : previous) {
-            SaveItemSnapshot now = currentByKey.get(old.key);
-            if (now == null || (!isProtectedSnapshot(old) && !isProtectedSnapshot(now))) continue;
-            boolean movedOrResized = old.x != now.x || old.y != now.y
-                    || old.width != now.width || old.height != now.height;
-            // When the populated QuickTileBox grows, all affected neighbors are expected
-            // to be reflowed by GridLayout.nearestFree. Report the move count in TILE_BOX,
-            // not as an unexplained TILE_DROP.
-            if (movedOrResized && !boxExpanded) {
-                protectedChange = true;
-                details.add(shortTileDetail(old) + "->" + shortTileDetail(now));
-            }
-        }
-
-        if (after.size() >= before.size() && !protectedChange) return;
-        if (details.isEmpty()) {
-            details.add("<identity diff unresolved; before=" + before.size()
-                    + ", after=" + after.size() + ">");
-        }
-        String key = "tile-drop-" + source + "-" + before.size() + "-" + after.size() + "-" + details;
+        String key = "tile-shrink-" + source + "-" + before.size() + "-" + after.size()
+                + "-" + removedDetails + "-" + afterDetails;
         logOnce(key, "TILE_DROP: source=" + source + " " + before.size() + "->" + after.size()
-                + " removed=" + details + " caller=" + topCallerFrames(3));
+                + " removed=" + removedDetails
+                + " beforeItems=" + beforeDetails
+                + " afterItems=" + afterDetails
+                + " caller=" + topCallerFrames(1));
     }
+
+    
 
     private static SaveItemSnapshot findQuickTileBoxSnapshot(List<SaveItemSnapshot> values) {
         for (SaveItemSnapshot value : values) if (value.isQuickTileBox) return value;
@@ -1986,23 +2060,9 @@ final class PortraitQuickSettingsHooks {
         return removed;
     }
 
-    private static String dropCallerStack() {
-        StringBuilder out = new StringBuilder();
-        int included = 0;
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String className = frame.getClassName();
-            if (className.equals(Thread.class.getName())
-                    || className.startsWith(PortraitQuickSettingsHooks.class.getName())
-                    || className.startsWith("de.robv.android.xposed.")
-                    || className.contains("XposedBridge")
-                    || className.contains("Vector")) continue;
-            if (included++ > 0) out.append(" <- ");
-            out.append(frame);
-            if (included >= 8) break;
-        }
-        return out.toString();
-    }
+    private static String dropCallerStack() { return topCallerFrames(1); }
 
+    
     private static List<SaveItemSnapshot> snapshotSaveItems(List<?> items) {
         List<SaveItemSnapshot> snapshots = new ArrayList<>(items.size());
         for (Object item : items) {
@@ -2025,11 +2085,18 @@ final class PortraitQuickSettingsHooks {
             int width = -1;
             int height = -1;
             try {
-                long offset = XposedHelpers.getLongField(item, "spanOffset");
-                x = (int) (offset >> 32);
-                y = (int) offset;
-                width = XposedHelpers.getIntField(item, "spanWidth");
-                height = XposedHelpers.getIntField(item, "spanHeight");
+                if (GRID_TILE_DATA.equals(item.getClass().getName())) {
+                    x = XposedHelpers.getIntField(item, "spanX");
+                    y = XposedHelpers.getIntField(item, "spanY");
+                    width = XposedHelpers.getIntField(item, "spanWidth");
+                    height = XposedHelpers.getIntField(item, "spanHeight");
+                } else {
+                    long offset = XposedHelpers.getLongField(item, "spanOffset");
+                    x = (int) (offset >> 32);
+                    y = (int) offset;
+                    width = XposedHelpers.getIntField(item, "spanWidth");
+                    height = XposedHelpers.getIntField(item, "spanHeight");
+                }
             } catch (Throwable ignored) {
                 // Retain the identity even when geometry cannot be read.
             }
@@ -2057,43 +2124,14 @@ final class PortraitQuickSettingsHooks {
                 // Continue to the next known identity field.
             }
         }
-        return "<unresolved>";
+        // Runtime identity is the last resort when Samsung exposes no stable unique key.
+        // List-to-list snapshots retain the same tile instance across reorder/position changes.
+        return "obj@" + Integer.toHexString(System.identityHashCode(tile));
     }
 
-    private static List<String> findRemovedSaveItems(List<SaveItemSnapshot> previous,
-                                                      List<SaveItemSnapshot> current) {
-        Map<String, Integer> currentCounts = new HashMap<>();
-        for (SaveItemSnapshot item : current) {
-            Integer count = currentCounts.get(item.key);
-            currentCounts.put(item.key, count == null ? 1 : count + 1);
-        }
-        List<String> removed = new ArrayList<>();
-        for (SaveItemSnapshot item : previous) {
-            Integer count = currentCounts.get(item.key);
-            if (count == null || count == 0) removed.add(item.detail);
-            else currentCounts.put(item.key, count - 1);
-        }
-        if (removed.isEmpty() && previous.size() > current.size()) {
-            removed.add("<identity diff unresolved; previous=" + previous.size()
-                    + ", current=" + current.size() + ">");
-        }
-        return removed;
-    }
+    private static String saveCallerStack() { return topCallerFrames(1); }
 
-    private static String saveCallerStack() {
-        StringBuilder out = new StringBuilder();
-        int included = 0;
-        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String className = frame.getClassName();
-            if (className.equals(Thread.class.getName())
-                    || className.equals(PortraitQuickSettingsHooks.class.getName())) continue;
-            if (included++ > 0) out.append(" <- ");
-            out.append(frame);
-            if (included >= 12) break;
-        }
-        return out.toString();
-    }
-
+    
     private static PendingSave matchSave(Object persistedItems) {
         if (!(persistedItems instanceof List)) return null;
 
@@ -2123,7 +2161,7 @@ final class PortraitQuickSettingsHooks {
             Object tile = XposedHelpers.getObjectField(item, "gridTileItem");
             if (tile == null) return false;
             String name = tile.getClass().getName();
-            return MULTI_SIM_PANEL_ITEM.equals(name) || QUICK_TILE_BOX_ITEM.equals(name);
+            return MULTI_SIM_PANEL_ITEM.equals(name);
         } catch (Throwable ignored) {
             return false;
         }
@@ -2259,14 +2297,15 @@ final class PortraitQuickSettingsHooks {
     static List<?> readCurrentPanelItems(Object panelStore) throws Throwable {
         if (panelStore == null) throw new IllegalArgumentException("PanelItemStoreImpl is null");
 
-        Object outerState = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
-        Object listState = XposedHelpers.callMethod(outerState, "getValue");
-        Object value = XposedHelpers.callMethod(listState, "getValue");
+        Object stateFlow = XposedHelpers.getObjectField(panelStore, "_qsPanelItems");
+        Object value = XposedHelpers.callMethod(stateFlow, "getValue");
         if (!(value instanceof List)) {
-            throw new IllegalStateException("selected panel StateFlow value is not a List");
+            throw new IllegalStateException("PanelItemStoreImpl._qsPanelItems StateFlowImpl value is not a List");
         }
         return (List<?>) value;
     }
+
+    
 
     private static boolean sameGeometry(List<?> actual, List<?> expected) {
         if (actual == null || expected == null || actual.size() != expected.size()) return false;
@@ -2368,7 +2407,7 @@ final class PortraitQuickSettingsHooks {
     
 
     static void logOnce(String key, String message) {
-        if (key != null && LOG_ONCE.add(key)) Util.log("QSGrid: " + message);
+        if (key != null && LOG_ONCE.add(key)) Util.log(message);
     }
 
     static void maybeLogBuildInfo() {
@@ -2388,8 +2427,10 @@ final class PortraitQuickSettingsHooks {
         }
     }
 
-    private static void logAvailableTilesSnapshot(List<?> items, int rendererColumns) {
+    private static void logAvailableTilesSnapshot(
+            List<?> items, int rendererColumnsBefore, int rendererColumnsEffective) {
         int maxXPlusWidth = 0;
+        int sentinelCount = 0;
         List<String> sample = new ArrayList<>();
         for (Object item : items) {
             try {
@@ -2410,35 +2451,50 @@ final class PortraitQuickSettingsHooks {
                 if (sample.size() < 8) {
                     sample.add("(" + x + "," + y + "," + width + "," + height + ")");
                 }
+                if (x < 0 || y < 0) {
+                    // Samsung uses (-1,-1) for unplaced available items. Preserve them as-is.
+                    sentinelCount++;
+                    continue;
+                }
                 maxXPlusWidth = Math.max(maxXPlusWidth, x + width);
             } catch (Throwable ignored) {
                 sample.add("(?,?,?,?)");
             }
         }
-        logOnce("available-snapshot",
-                "AVAIL_SNAP: source=AvailableGridTilesKt.TileContent rendererCols="
-                        + rendererColumns + " itemCount=" + items.size()
-                        + " sample=" + sample + " maxX+W=" + maxXPlusWidth);
+        logOnce("available-snapshot-" + items.size() + "-" + rendererColumnsEffective,
+                "AVAIL_SNAP: source=AvailableGridTilesKt.TileContent"
+                        + " rendererColsBefore=" + rendererColumnsBefore
+                        + " rendererColsEffective=" + rendererColumnsEffective
+                        + " itemCount=" + items.size() + " sentinelCount=" + sentinelCount
+                        + " sample=" + sample + " maxX+W(valid only)=" + maxXPlusWidth);
     }
 
     private static String topCallerFrames(int maximum) {
-        StringBuilder out = new StringBuilder();
-        int included = 0;
         for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-            String name = frame.getClassName();
-            if (name.equals(Thread.class.getName())
-                    || name.startsWith(PortraitQuickSettingsHooks.class.getName())
-                    || name.startsWith("de.robv.android.xposed.")
-                    || name.startsWith("java.lang.reflect.")
-                    || name.startsWith("jdk.internal.reflect.")
-                    || name.contains("$Proxy") || name.contains("XposedBridge")
-                    || name.contains("Vector")) continue;
-            if (included > 0) out.append(" <- ");
-            out.append(frame.getClassName()).append("#").append(frame.getMethodName());
-            if (++included >= maximum) break;
+            String className = frame.getClassName();
+            String methodName = frame.getMethodName();
+            String simpleName = className.substring(className.lastIndexOf('.') + 1);
+            if (className.equals(Thread.class.getName())
+                    || className.equals("dalvik.system.VMStack")
+                    || className.startsWith(PortraitQuickSettingsHooks.class.getName())
+                    || className.startsWith("de.robv.android.xposed.")
+                    || className.startsWith("org.lsposed.")
+                    || className.startsWith("io.github.libxposed.")
+                    || className.contains("XposedBridge")
+                    || className.contains("Vector")
+                    || className.startsWith("java.lang.reflect.")
+                    || className.startsWith("jdk.internal.reflect.")
+                    || className.contains("$Proxy")
+                    || !className.startsWith("com.android.systemui.")
+                    || (simpleName.length() <= 2 && methodName.length() <= 2)) {
+                continue;
+            }
+            return className + "#" + methodName;
         }
-        return out.length() == 0 ? "unresolved" : out.toString();
+        return "unresolved";
     }
+
+    
 
     private static String describeTileForDiagnostic(Object item) {
         List<SaveItemSnapshot> snapshots = snapshotSaveItems(Collections.singletonList(item));
@@ -2485,6 +2541,35 @@ final class PortraitQuickSettingsHooks {
         }
     }
 
+    private static Object findQuickTileBoxPanelWrapper(Object model) {
+        if (model == null) return null;
+        try {
+            XposedHelpers.getLongField(model, "spanOffset");
+            XposedHelpers.getIntField(model, "spanWidth");
+            XposedHelpers.getIntField(model, "spanHeight");
+            return model;
+        } catch (Throwable ignored) { }
+
+        Object panel = selectedPanelStore;
+        if (panel == null || !PANEL_STORE.equals(panel.getClass().getName())) return null;
+        try {
+            List<?> items = readCurrentPanelItems(panel);
+            String modelIdentity = saveItemIdentity(model);
+            for (Object candidate : items) {
+                if (!isQuickTileBox(candidate)) continue;
+                Object tile = XposedHelpers.getObjectField(candidate, "gridTileItem");
+                if (tile == model) return candidate;
+                String candidateIdentity = saveItemIdentity(tile);
+                if (!"<unresolved>".equals(modelIdentity)
+                        && modelIdentity.equals(candidateIdentity)) return candidate;
+            }
+        } catch (Throwable t) {
+            logOnce("qtb-wrapper-resolve-failed",
+                    "QuickTileBox panel wrapper lookup skipped: " + t);
+        }
+        return null;
+    }
+
     private static String quickTileBoxPosition(Object wrapper) {
         try {
             long offset = XposedHelpers.getLongField(wrapper, "spanOffset");
@@ -2526,11 +2611,20 @@ final class PortraitQuickSettingsHooks {
         if (oldBox == null && newBox == null) return;
         if (oldBox == null) {
             int count = quickTileBoxInnerCount(newBox);
+            if (count == 0) {
+                logOnce("qtb-show-empty-" + quickTileBoxPosition(newBox),
+                        "TILE_BOX: event=HIDDEN_EMPTY innerCount=0 pos="
+                                + quickTileBoxPosition(newBox)
+                                + " shifted=0 overlapping=" + findQuickTileBoxOverlaps(after)
+                                + " caller=" + topCallerFrames(1));
+                return;
+            }
             String event = quickTileBoxEverSeen ? "REINSERTED" : "SHOWN";
             logOnce("qtb-show-" + event + "-" + quickTileBoxPosition(newBox),
                     "TILE_BOX: event=" + event + " innerCount=" + count
                             + " pos=" + quickTileBoxPosition(newBox)
-                            + " shifted=0 overlapping=[] caller=" + topCallerFrames(1));
+                            + " shifted=0 overlapping=" + findQuickTileBoxOverlaps(after)
+                            + " caller=" + topCallerFrames(1));
             quickTileBoxEverSeen = true;
             return;
         }

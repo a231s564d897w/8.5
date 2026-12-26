@@ -5,7 +5,11 @@
     "androidApi": 36,
     "process": "com.android.systemui",
     "orientationScope": "portrait only",
-    "columns": {"minimum": 4, "default": 4, "maximum": 8}
+    "columns": {
+      "minimum": 4,
+      "default": 4,
+      "maximum": 8
+    }
   },
   "contracts": {
     "renderer": {
@@ -46,17 +50,44 @@
     "panelItems": {
       "class": "com.android.systemui.samsung.quicksetting.ui.panel.PanelItemStoreImpl",
       "selectedItemsField": "_qsPanelItems",
-      "flowShape": "StateFlowImpl -> MutableStateFlow<List<QSPanelItem>>",
-      "updateMethod": "updateQsPanelItems(List)"
+      "flowShape": "_qsPanelItems: StateFlowImpl<List<QSPanelItem>>; qsPanelItems: ReadonlyStateFlow wrapper",
+      "updateMethod": "updateQsPanelItems(List)",
+      "outerStateFlowObserved": false,
+      "innerListFlowObserved": false,
+      "directListStateFlowObserved": true,
+      "mutableFieldClass": "kotlinx.coroutines.flow.StateFlowImpl",
+      "mutableFieldValue": "java.util.List<QSPanelItem>",
+      "mutationPaths": [
+        "mapNotNullQsPanelItems(Function1) -> updateQsPanelItems(List) -> _qsPanelItems.setValue(List)",
+        "mapQsPanelItems(Function1) -> updateQsPanelItems(List) -> _qsPanelItems.setValue(List)",
+        "updateItem(String,Function1) -> mapQsPanelItems(Function1) -> updateQsPanelItems(List)",
+        "QuickSettingSceneViewModel.commitResizeTiles() -> updateQsPanelItems(List)",
+        "QuickSettingSceneViewModel.reorderTiles(...) -> updateQsPanelItems(List)"
+      ],
+      "landscapeArrangementPath": "QuickSettingSceneViewModel.commitDataChanged coroutine -> PanelItemStoreImpl.arrangeLandscapeTiles(); writes _portraitArrangementPanelItems/_arrangementForLandscapeFailed, not _qsPanelItems",
+      "identityDiff": {
+        "runtimeListIdentity": "GridTileItem.getUniqueKey/spec/tileSpec/id/uniqueKey; per-object identity hash fallback only when no stable key exists",
+        "persistedSaveIdentity": "GridTileData.type|spec",
+        "movement": "coordinates are diagnostic only and are not part of runtime tile identity",
+        "drops": "multiset identity difference is emitted only when after.size < before.size",
+        "emptyPlaceholder": false
+      }
     },
     "addTile": {
       "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickPanelViewModelImpl",
-      "fields": ["gridStore", "panelItemStore"],
+      "fields": [
+        "gridStore",
+        "panelItemStore"
+      ],
       "methodPrefix": "commitAddTile"
     },
     "editCommits": {
       "class": "com.android.systemui.samsung.quicksetting.ui.panel.QuickSettingSceneViewModel",
-      "methods": ["commitDrop-YkQ65w8", "commitDropOnItem", "commitResizeTiles"]
+      "methods": [
+        "commitDrop-YkQ65w8",
+        "commitDropOnItem",
+        "commitResizeTiles"
+      ]
     },
     "persistence": {
       "saveMethod": "SaveEventCoordinatorImpl.saveTiles(ScreenType,List<QSPanelItem>,ContinuationImpl)",
@@ -66,29 +97,62 @@
     },
     "resize": {
       "constraintsClass": "com.android.systemui.samsung.quicksetting.domain.model.SpanSizeConstraints",
-      "constraintsFields": ["min", "max"],
+      "constraintsFields": [
+        "min",
+        "max"
+      ],
       "constraintsConstructor": "<init>(long,long,DefaultConstructorMarker)",
       "baseMethod": "GridTileItem.resizeConstraints(int)",
       "validator": "validateTileSpanSize-2NWLvuI(int,long,long,long)",
-      "overrides": ["BarWithTile", "MediaPlayer", "MultiSimPreferredBar"]
+      "overrides": [
+        "QuickTileBox",
+        "BarWithTile",
+        "MediaPlayer"
+      ],
+      "inheritedFor": [
+        "MultiSimPreferredBar via GridTileItem interface default"
+      ]
     },
     "multiSim": {
       "class": "com.android.systemui.samsung.quicksetting.domain.model.items.MultiSimPreferredBar",
       "defaultSpanField": "defaultSpanSize",
       "defaultSpanGetterPrefix": "getDefaultSpanSize-",
       "dynamicPositionStatusKey": "MULTISIM_PREFERRED_BAR",
-      "resizeEnabledDeclaration": "not established in the public matrix; resolver must inspect interfaces as well as class hierarchy"
+      "resizeEnabledDeclaration": "GridTileItem concrete interface default; MultiSimPreferredBar inherits it",
+      "resizeConstraints": "GridTileItem concrete interface default; MultiSimPreferredBar declares no resizeConstraints override",
+      "composeResizeGate": {
+        "lambda": "SpannableGridTileKt$$ExternalSyntheticLambda3.invoke(Object,Object)",
+        "editModeField": "f$2 (MutableState<Boolean>)",
+        "animationField": "f$3 (State<Float>; runtime AnimationState)",
+        "booleanSkipGateField": "f$11 (State<Boolean>); true skips ResizeHandle",
+        "resizePredicate": "GridTileItem.isResizeEnabled()",
+        "affordance": "ResizeHandleKt.ResizeHandle-*"
+      }
     }
   },
   "observations": {
     "source": "December 14, 2026 Vector log review recorded in project history",
     "preprocessorOutputs": {
-      "QuickTileBox": {"spanWidth": 4, "classification": "special outer panel item"},
-      "BrightBarWithTile": {"spanWidth": 5, "classification": "preprocessed panel item"},
-      "MobileData": {"spanWidth": 5, "classification": "preprocessed panel item"},
-      "MultiSIMPreferred": {"spanWidth": 4, "classification": "special panel item"}
+      "QuickTileBox": {
+        "spanWidth": 4,
+        "classification": "special outer panel item"
+      },
+      "BrightBarWithTile": {
+        "spanWidth": 5,
+        "classification": "preprocessed panel item"
+      },
+      "MobileData": {
+        "spanWidth": 5,
+        "classification": "preprocessed panel item"
+      },
+      "MultiSIMPreferred": {
+        "spanWidth": 4,
+        "classification": "special panel item"
+      }
     },
-    "dynamicPositionStatusListContains": ["MULTISIM_PREFERRED_BAR"],
+    "dynamicPositionStatusListContains": [
+      "MULTISIM_PREFERRED_BAR"
+    ],
     "interpretationConstraints": [
       "Preprocessor output, selected panel items, persisted GridTileData, available tiles, and dynamic positions are distinct collections.",
       "Do not infer tile loss or orientation restoration from collection counts alone.",
@@ -99,7 +163,8 @@
   "evidenceLabels": {
     "dexContracts": "verified in supplied target SystemUI DEX research",
     "preprocessorOutputs": "observed in Vector runtime logs",
-    "interfaceDeclaration": "unverified; keep recursive-interface lookup as a regression requirement, not a hardcoded class fact",
-    "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed"
+    "interfaceDeclaration": "verified in supplied SystemUI.apk DEX; MultiSimPreferredBar inherits GridTileItem default methods",
+    "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed",
+    "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue"
   }
 }
