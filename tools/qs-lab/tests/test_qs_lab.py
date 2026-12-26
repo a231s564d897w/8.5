@@ -240,24 +240,32 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('activePanelItemsListFlow = nextInnerFlow;', self.qs)
         self.assertIn('logTileDropTransition("innerStateFlow/"', self.qs)
 
-    def test_multi_sim_uses_actual_native_if_eqz_gate_and_deoptimizes_callers(self):
+    def test_multi_sim_uses_actual_f12_early_boolean_gate_and_logs_all_states(self):
         self.assertIn('getObjectField(param.thisObject, "f$2")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$3")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
+        self.assertIn('getObjectField(param.thisObject, "f$12")', self.resize)
         self.assertIn('getObjectField(param.thisObject, "f$17")', self.resize)
+        self.assertIn("ensureMultiSimEarlyGateHook(earlyGateState)", self.resize)
+        self.assertIn("ACTIVE_MULTISIM_EARLY_GATE_STATE", self.resize)
+        self.assertIn("MULTISIM_EARLY_GATE:", self.resize)
+        self.assertIn("f$4=", self.resize)
+        self.assertIn("f$5=", self.resize)
+        self.assertIn("f$6=", self.resize)
+        self.assertIn("f$9=", self.resize)
+        self.assertIn("f$21=", self.resize)
+        self.assertIn("f$22=", self.resize)
         self.assertIn('Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt" + "$" + "$ExternalSyntheticLambda3"', self.resize)
         self.assertIn('Stock.QS + "ui.base.spannablegrid.ResizeHandleKt" + "$" + "$ExternalSyntheticLambda4"', self.resize)
         self.assertIn("deoptimizeCaller(loader,", self.resize)
-        self.assertIn("branch=if-eqz-skips-ResizeHandle-when-false", self.resize)
         self.assertIn("GridTileItem.isResizeEnabled()", self.resize)
-        self.assertIn('"MULTISIM_PREDICATE: tile=MultiSimPreferredBar native="', self.resize)
+        self.assertIn('"MULTISIM_PREDICATE: tile=" + tileType', self.resize)
+        self.assertIn("nativeEnabled + \" effective=\" + effective", self.resize)
+        self.assertIn("MULTISIM_RESIZE_HANDLE: method=", self.resize)
         self.assertIn("param.setResult(Boolean.TRUE);", self.resize)
-        self.assertIn("Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())", self.resize)
         self.assertIn("findPanelItemSpan", self.resize)
         self.assertIn("int maxWidth = multiSimTile ? columns", self.resize)
-        self.assertNotIn("ensureMultiSimPreHandleGateHook", self.resize)
         self.assertNotIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
-        self.assertNotIn("f$17 early Boolean gate", self.resize)
 
     def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
         self.assertIn("rendererColsEffective=", self.qs)
@@ -274,32 +282,50 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('logOnce("available-applied-"', self.qs)
         self.assertIn('logOnce("available-snapshot-"', self.qs)
 
-    def test_empty_quick_tile_box_is_removed_from_portrait_parent_layout(self):
+    def test_empty_quick_tile_box_is_retained_in_portrait_selected_layout(self):
         for token in (
-            "filterEmptyQuickTileBoxes",
-            "cleanupEmptyQuickTileBox",
-            "updateQsPanelItems/filter-empty",
-            "setEditMode(false)",
+            "logEmptyQuickTileBoxRetention",
+            "TILE_BOX_RETAINED:",
+            "selectedEntryRetained=true",
+            "setEditMode(true)/normalized",
             "commitDataChanged/completed",
-            "saveTiles/filter-empty",
-            "TILE_BOX_CLEANUP",
+            "saveTiles/before",
         ):
             self.assertIn(token, self.qs)
-        self.assertIn("quickTileBoxInnerCount(item) == 0", self.qs)
-        self.assertIn("findQuickTileBoxWrapper(actual)", self.qs)
+        self.assertNotIn("filterEmptyQuickTileBoxes", self.qs)
+        self.assertNotIn("cleanupEmptyQuickTileBox", self.qs)
+        self.assertNotIn("TILE_BOX_CLEANUP", self.qs)
 
-    def test_empty_quick_tile_box_never_expands_from_four_to_selected_width(self):
+    def test_empty_quick_tile_box_is_fixed_at_native_four_column_footprint(self):
         self.assertIn("isQuickTileBoxKnownEmpty", self.adapter)
         self.assertIn("fixedWidth = portrait && quickTileBoxKnownEmpty", self.adapter)
-        self.assertIn("instanceof Collection", self.adapter)
-        self.assertIn("if (box == null || quickTileBoxInnerCount(box) <= 0) return false;", self.qs)
+        self.assertIn("x = 0;", self.adapter)
+        self.assertIn("width = GridColumns.MIN;", self.adapter)
+        self.assertIn("height = 1;", self.adapter)
+
+    def test_panel_replacement_diagnostics_cover_uuid_and_count_changes(self):
+        for token in (
+            "PANEL_LIST_REPLACEMENT:",
+            "quickTileBoxUuidChanged=",
+            "multiSimUuidChanged=",
+            "beforeItems=",
+            "afterItems=",
+            "callerStackFrames(6)",
+            "hookPanelListLifecycleDiagnostics",
+            "PANEL_TILE_POSTPROCESS:",
+            "PANEL_DATA_SOURCE:",
+            "PANEL_DEFAULT_LAYOUT_SOURCE:",
+            "EDIT_LIFECYCLE:",
+            "PANEL_STORE_REPLACED:",
+        ):
+            self.assertIn(token, self.qs)
 
     def test_quick_tile_box_geometry_mutations_include_full_list_ids_and_spans(self):
         self.assertIn("TILE_BOX_MUTATION: source=", self.qs)
         self.assertIn("beforeItems=", self.qs)
         self.assertIn("afterItems=", self.qs)
-        self.assertIn("commitMutationSource", self.qs)
-        self.assertIn("saveTiles/filter-empty", self.qs)
+        self.assertIn("PANEL_LIST_REPLACEMENT:", self.qs)
+        self.assertNotIn("saveTiles/filter-empty", self.qs)
 
     def test_empty_quick_tile_box_native_show_result_is_forced_false(self):
         self.assertIn("if (innerCount == 0)", self.qs)
@@ -340,8 +366,10 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
 
     def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
-        self.assertIn("GridTileItem.isResizeEnabled() is the actual if-eqz gate", workflow)
-        self.assertIn("later f\\$17 State is a ResizeHandle argument", workflow)
+        self.assertIn("f\\$12 MutableState<Boolean> is the early if-nez gate", workflow)
+        self.assertIn("f\\$17 is a later", workflow)
+        self.assertIn("MULTISIM_RESIZE_BRANCH:", self.resize)
+        self.assertIn("MULTISIM_RESIZE_BRANCH logs the conditions", workflow)
         self.assertIn("resizeConstraints caller is also deoptimized", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)

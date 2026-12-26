@@ -174,7 +174,10 @@
     "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed",
     "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue",
     "panelItemsNesting": "Verified in supplied SystemUI.apk DEX: PanelItemStoreImpl.<init> creates inner MutableStateFlow(EmptyList), then wraps it in outer MutableStateFlow(innerFlow); updateQsPanelItems reads outer.getValue() and writes the List to the inner flow.",
-    "multiSimGate": "Verified in supplied SystemUI.apk DEX: QuickSettingGridTile-fBywRag supplies f$2 from EditModeViewModelImpl.editMode; lambda tests GridTileItem.isResizeEnabled() with if-eqz before ResizeHandle. f$17 State<Boolean> is read later as a ResizeHandle Boolean argument.",
+    "multiSimGate": "Verified in supplied SystemUI.apk DEX: SpannableGridTileKt$ExternalSyntheticLambda3.invoke first reads f$2 editMode, then reads f$12 MutableState<Boolean>; its if-nez branch skips the panel body when true before GridTileItem.isResizeEnabled(). f$17 is read later as a ResizeHandle Boolean argument.",
+    "multiSimEarlyGate": "f$12 getter return is scoped false only for the identity-matched state during portrait MultiSimPreferredBar edit composition; captured MutableState is never mutated.",
+    "multiSimResizeBranchConditions": "Code units 1135-1149 require f$12 State present, f$2 editMode State.getValue()==true, and captured f$25 View non-null before GridTileItem.isResizeEnabled().",
+    "multiSimLaterState": "f$17 State is read later and passed as the Boolean ResizeHandle argument; not the early invocation gate.",
     "multiSimAnimation": "f$3 is State<Float> and runtime AnimationState, not Boolean; f$11 is another State and is not forced or treated as the native resize predicate."
   }
 }

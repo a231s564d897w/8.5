@@ -44,6 +44,8 @@ final class PortraitResizeHooks {
     private static volatile boolean multiSimAffordanceLogged;
     private static final ThreadLocal<Boolean> IN_MULTISIM_COMPOSE_GATE = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> MULTISIM_RESIZE_HANDLE_CALLED = new ThreadLocal<>();
+    private static final ThreadLocal<Object> ACTIVE_MULTISIM_EARLY_GATE_STATE = new ThreadLocal<>();
+    private static final Set<Method> MULTISIM_EARLY_GATE_GETTERS_HOOKED = new HashSet<>();
     private static volatile int multiSimCurWidth = -1;
     private static volatile int multiSimCurHeight = -1;
     private static volatile int multiSimCurX = -1;
@@ -322,11 +324,11 @@ final class PortraitResizeHooks {
                 Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt" + "$" + "$ExternalSyntheticLambda3", "invoke");
 
         // DEX-verified contract:
-        // f$2 is editMode; f$3 and f$11 are AnimationState objects. The actual early
-        // if-eqz gate tests GridTileItem.isResizeEnabled() at the callsite before ResizeHandle.
-        // f$17 is read later and passed as a ResizeHandle Boolean argument; observe it only.
-        // No captured State is mutated. The lambda caller is deoptimized so the native
-        // interface-default predicate hook below receives the call before the branch.
+        // f$2 is editMode. f$12 is the earlier MutableState<Boolean> tested by if-nez
+        // before selected-list composition and isResizeEnabled(). f$17 is a later
+        // DerivedSnapshotState argument passed to ResizeHandle, not the early gate.
+        // Override only the exact f$12 getValue() return in this portrait Multi-SIM lambda;
+        // never mutate the captured MutableState object.
         try {
             Class<?> closure = XposedHelpers.findClass(
                     Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt$$ExternalSyntheticLambda3",
@@ -348,28 +350,59 @@ final class PortraitResizeHooks {
                             Object editModeState = XposedHelpers.getObjectField(param.thisObject, "f$2");
                             Object animationState = XposedHelpers.getObjectField(param.thisObject, "f$3");
                             Object otherState = XposedHelpers.getObjectField(param.thisObject, "f$11");
-                            Object preHandleGateState = XposedHelpers.getObjectField(param.thisObject, "f$17");
+                            Object earlyGateState = XposedHelpers.getObjectField(param.thisObject, "f$12");
+                            Object state16 = XposedHelpers.getObjectField(param.thisObject, "f$16");
+                            Object state17 = XposedHelpers.getObjectField(param.thisObject, "f$17");
+                            Object state18 = XposedHelpers.getObjectField(param.thisObject, "f$18");
+                            Object state19 = XposedHelpers.getObjectField(param.thisObject, "f$19");
+                            Object state26 = XposedHelpers.getObjectField(param.thisObject, "f$26");
+                            Object anchorView = XposedHelpers.getObjectField(param.thisObject, "f$25");
                             Object editModeValue = XposedHelpers.callMethod(editModeState, "getValue");
+                            boolean f25Present = anchorView != null;
+                            Object earlyGateValue = readComposeStateValue(earlyGateState);
                             boolean editMode = Boolean.TRUE.equals(editModeValue);
                             boolean dragging = PortraitQuickSettingsHooks.isGridDragging();
 
-                            PortraitQuickSettingsHooks.logOnce(
-                                    "multisim-compose-state-" + editMode + "-" + dragging,
-                                    "MULTISIM_COMPOSE: tile=MultiSimPreferredBar"
-                                            + " editMode=" + editMode
-                                            + " f$2Class=" + editModeState.getClass().getName()
-                                            + " f$3Class=" + animationState.getClass().getName()
-                                            + " f$11Class=" + otherState.getClass().getName()
-                                            + " f$17Class=" + (preHandleGateState == null
-                                                    ? "null" : preHandleGateState.getClass().getName())
-                                            + " dragging=" + dragging);
+                            Util.log("MULTISIM_COMPOSE: tile=MultiSimPreferredBar"
+                                    + " editMode=" + editMode
+                                    + " f$2=" + describeComposeState(editModeState)
+                                    + " f$3=" + describeComposeState(animationState)
+                                    + " f$4=" + readComposeBooleanField(param.thisObject, "f$4")
+                                    + " f$5=" + readComposeBooleanField(param.thisObject, "f$5")
+                                    + " f$6=" + readComposeBooleanField(param.thisObject, "f$6")
+                                    + " f$9=" + readComposeBooleanField(param.thisObject, "f$9")
+                                    + " f$11=" + describeComposeState(otherState)
+                                    + " f$12=" + describeComposeState(earlyGateState)
+                                    + " f$16=" + describeComposeState(state16)
+                                    + " f$17=" + describeComposeState(state17)
+                                    + " f$18=" + describeComposeState(state18)
+                                    + " f$19=" + describeComposeState(state19)
+                                    + " f$21=" + readComposeBooleanField(param.thisObject, "f$21")
+                                    + " f$22=" + readComposeBooleanField(param.thisObject, "f$22")
+                                    + " f$25=" + describeComposeObject(anchorView)
+                                    + " f$26=" + describeComposeState(state26)
+                                    + " f$12Actual=" + earlyGateValue
+                                    + " dragging=" + dragging
+                                    + " callerStack=" + PortraitQuickSettingsHooks.callerStackFrames(3));
+                            // DEX code units 1135-1149: f$12 must exist, f$2 edit mode
+                            // must be true, and f$25 View must be non-null before the body.
+                            Util.log("MULTISIM_RESIZE_BRANCH: tile=MultiSimPreferredBar"
+                                    + " f$12Present=" + (earlyGateState != null)
+                                    + " f$12Native=" + earlyGateValue
+                                    + " f$2EditMode=" + editMode
+                                    + " f$25ViewPresent=" + f25Present
+                                    + " f$25View=" + describeComposeObject(anchorView)
+                                    + " gate=if-nez-f25-before-isResizeEnabled");
 
-                            // The native lambda exits before the affordance branch when f$2 is false.
+                            // DEX code units 0146-0156: f$12.getValue() is tested by if-nez.
+                            // A true value skips the selected-list body containing ResizeHandle.
                             if (!editMode || dragging) return;
+                            ensureMultiSimEarlyGateHook(earlyGateState);
                             param.setObjectExtra("qsgrid_multisim_compose_state",
                                     new Object[]{editModeValue, animationState, otherState,
-                                            preHandleGateState, tile});
+                                            earlyGateState, state17, tile, earlyGateValue, anchorView});
                             IN_MULTISIM_COMPOSE_GATE.set(Boolean.TRUE);
+                            ACTIVE_MULTISIM_EARLY_GATE_STATE.set(earlyGateState);
                             MULTISIM_RESIZE_HANDLE_CALLED.set(Boolean.FALSE);
                             int selectedCols = Prefs.portraitColumns();
                             multiSimMinWidth = Math.min(MULTI_SIM_MIN_WIDTH, selectedCols);
@@ -398,10 +431,14 @@ final class PortraitResizeHooks {
                                             + " editMode=" + state[0]
                                             + " f$3Class=" + state[1].getClass().getName()
                                             + " f$11Class=" + state[2].getClass().getName()
-                                            + " f$17Class=" + state[3].getClass().getName()
+                                            + " f$12=" + state[6]
+                                            + " f$12Class=" + state[3].getClass().getName()
+                                            + " f$17=" + describeComposeState(state[4])
+                                            + " f$17Class=" + (state[4] == null ? "null" : state[4].getClass().getName())
+                                            + " f$25View=" + describeComposeObject(state[7])
                                             + " affordanceCalled=" + handleCalled
                                             + " closureThrowable=" + (param.getThrowable() != null));
-                            String panelSpan = updateMultiSimCurrentSpan(state[4]);
+                            String panelSpan = updateMultiSimCurrentSpan(state[5]);
                             PortraitQuickSettingsHooks.logOnce(
                                     "resize-matrix-multisim-" + Prefs.portraitColumns(),
                                     "RESIZE_MATRIX: MultiSimPreferredBar cur="
@@ -414,6 +451,7 @@ final class PortraitResizeHooks {
                                             + " affordanceResult=" + handleCalled);
                         } finally {
                             IN_MULTISIM_COMPOSE_GATE.remove();
+                            ACTIVE_MULTISIM_EARLY_GATE_STATE.remove();
                             MULTISIM_RESIZE_HANDLE_CALLED.remove();
                         }
                     }
@@ -438,6 +476,8 @@ final class PortraitResizeHooks {
                     protected void beforeHookedMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())) {
                             MULTISIM_RESIZE_HANDLE_CALLED.set(Boolean.TRUE);
+                            Util.log("MULTISIM_RESIZE_HANDLE: method=" + param.method.getName()
+                                    + " invoked=true callerStack=" + PortraitQuickSettingsHooks.callerStackFrames(4));
                         }
                     }
                 });
@@ -465,18 +505,22 @@ final class PortraitResizeHooks {
             XposedBridge.hookMethod(predicate, new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    if (!multiSim.isInstance(param.thisObject)
-                            || !PortraitQuickSettingsHooks.isPortraitPanelScreen()
-                            || !Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())) return;
-
+                    if (!PortraitQuickSettingsHooks.isPortraitPanelScreen()) return;
+                    Object tile = param.thisObject;
+                    String tileType = tile == null ? "null" : tile.getClass().getSimpleName();
                     boolean nativeEnabled = Boolean.TRUE.equals(param.getResult());
-                    param.setResult(Boolean.TRUE);
-                    multiSimAffordanceLogged = true;
-                    PortraitQuickSettingsHooks.logOnce(
-                            "multisim-native-resize-predicate-" + Prefs.portraitColumns(),
-                            "MULTISIM_PREDICATE: tile=MultiSimPreferredBar native=" + nativeEnabled
-                                    + " final=true source=GridTileItem.isResizeEnabled()"
-                                    + " branch=if-eqz-skips-ResizeHandle-when-false editModeState=true");
+                    boolean multiSimInScope = multiSim.isInstance(tile)
+                            && Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get());
+                    boolean effective = nativeEnabled;
+                    if (multiSimInScope) {
+                        effective = true;
+                        param.setResult(Boolean.TRUE);
+                        multiSimAffordanceLogged = true;
+                    }
+                    Util.log("MULTISIM_PREDICATE: tile=" + tileType
+                            + " native=" + nativeEnabled + " effective=" + effective
+                            + " portrait=true inMultiSimLambda=" + Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())
+                            + " source=GridTileItem.isResizeEnabled()");
                 }
             });
             predicateCount++;
@@ -494,6 +538,78 @@ final class PortraitResizeHooks {
     }
 
     
+
+
+    private static void ensureMultiSimEarlyGateHook(Object state) throws Throwable {
+        if (state == null) throw new IllegalStateException("SpannableGridTileKt f$12 MutableState is null");
+        Method getter = findStateValueGetter(state.getClass());
+        synchronized (MULTISIM_EARLY_GATE_GETTERS_HOOKED) {
+            if (!MULTISIM_EARLY_GATE_GETTERS_HOOKED.add(getter)) return;
+        }
+        try {
+            XposedBridge.hookMethod(getter, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.thisObject != ACTIVE_MULTISIM_EARLY_GATE_STATE.get()
+                            || !Boolean.TRUE.equals(IN_MULTISIM_COMPOSE_GATE.get())
+                            || !(param.getResult() instanceof Boolean)) return;
+                    boolean nativeValue = Boolean.TRUE.equals(param.getResult());
+                    boolean effectiveValue = nativeValue;
+                    if (nativeValue) {
+                        // DEX branch: f$12 true jumps over the panel body and ResizeHandle.
+                        param.setResult(Boolean.FALSE);
+                        effectiveValue = false;
+                    }
+                    Util.log("MULTISIM_EARLY_GATE: field=f$12 class="
+                            + param.thisObject.getClass().getName()
+                            + " native=" + nativeValue + " effective=" + effectiveValue
+                            + " branch=if-nez-skips-panel-body-when-true");
+                }
+            });
+        } catch (Throwable t) {
+            synchronized (MULTISIM_EARLY_GATE_GETTERS_HOOKED) {
+                MULTISIM_EARLY_GATE_GETTERS_HOOKED.remove(getter);
+            }
+            throw t;
+        }
+    }
+
+    private static Method findStateValueGetter(Class<?> root) throws NoSuchMethodException {
+        for (Class<?> current = root; current != null && current != Object.class;
+                current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if ("getValue".equals(method.getName()) && method.getParameterTypes().length == 0
+                        && !method.getReturnType().isPrimitive()
+                        && !Modifier.isAbstract(method.getModifiers())) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+        }
+        throw new NoSuchMethodException(root.getName() + ".getValue()");
+    }
+
+    private static Object readComposeStateValue(Object state) {
+        if (state == null) return "null";
+        try { return XposedHelpers.callMethod(state, "getValue"); }
+        catch (Throwable t) { return "unreadable(" + t.getClass().getSimpleName() + ")"; }
+    }
+
+    private static String describeComposeState(Object state) {
+        if (state == null) return "null";
+        return state.getClass().getSimpleName() + "(value=" + readComposeStateValue(state) + ")";
+    }
+
+    private static String describeComposeObject(Object value) {
+        if (value == null) return "null";
+        return value.getClass().getName() + "@"
+                + Integer.toHexString(System.identityHashCode(value));
+    }
+
+    private static String readComposeBooleanField(Object target, String name) {
+        try { return String.valueOf(XposedHelpers.getBooleanField(target, name)); }
+        catch (Throwable t) { return "unreadable"; }
+    }
 
     private static String updateMultiSimCurrentSpan(Object tile) {
         int[] span = PortraitQuickSettingsHooks.findPanelItemSpan(tile);

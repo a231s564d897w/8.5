@@ -76,10 +76,17 @@ final class QSPanelItemAdapter {
             // Only a positively identified empty box is pinned to its current safe span.
             // Unknown contents are not treated as empty or widened by this special-span path.
             int fixedWidth = portrait && quickTileBoxKnownEmpty
-                    ? Math.min(GridColumns.MIN, Math.max(1, width))
+                    ? GridColumns.MIN
                     : portrait && multiSimWidth > 0 && wrappedTile != null
                     && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
                     ? multiSimWidth : 0;
+            if (portrait && quickTileBoxKnownEmpty) {
+                // Keep Samsung's required selected-layout placeholder but retain its native
+                // 4x1 footprint at the row origin; visual suppression is handled by QuickTileBoxKt.
+                x = 0;
+                width = GridColumns.MIN;
+                height = 1;
+            }
             input.add(new GridLayout.Tile(item, new IdentityToken(item), x, y,
                     width, height, fullWidth, fixedWidth,
                     portrait && quickTileBoxPopulated));

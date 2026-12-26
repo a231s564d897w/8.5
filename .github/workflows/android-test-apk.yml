@@ -181,16 +181,22 @@ jobs:
           back to the flattened qsPanelItems ReadonlyStateFlow. Every real list decrease emits an
           identity diff with before/after tile IDs and coordinates; growth is never labeled a drop.
           saveTiles compares persisted GridTileData type|spec identities, including populated QuickTileBox.
-          Every empty QuickTileBox outer QSPanelItem is removed from the portrait selected list at
-          load, updateQsPanelItems, edit entry/exit, commitDataChanged completion, and save boundaries;
-          this prevents the empty wrapper from occupying or repacking parent-grid cells. Populated
-          boxes retain native behavior. TILE_BOX_MUTATION reports before/after full-list IDs and x,y,w,h.
+          Empty QuickTileBox remains in Samsung's selected panel list; it is never deleted by
+          load restoration, updateQsPanelItems, edit entry/exit, commit completion, or save hooks.
+          Its hidden portrait wrapper is fixed at x=0, 4x1, and TILE_BOX_RETAINED logs that the
+          selected entry persists. PANEL_LIST_REPLACEMENT records count and identity changes for
+          QuickTileBox/MultiSimPreferredBar with before/after IDs, geometry, and caller stacks across
+          selected backing flows, EditMode, DataStore load/reset, TileLoadPostprocessor, and defaults.
           AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
           QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
           The captured edit-mode State f\$2 identifies the active portrait editor transaction.
-          GridTileItem.isResizeEnabled() is the actual if-eqz gate before ResizeHandle; its R8
-          caller is deoptimized so the portrait edit hook can return true only for Multi-SIM.
-          The later f\$17 State is a ResizeHandle argument and is observed but never modified.
+          DEX code units 0146-0156 show f\$12 MutableState<Boolean> is the early if-nez gate;
+          true skips the body before GridTileItem.isResizeEnabled(). Its exact state getter result
+          is scoped false only during portrait Multi-SIM edit composition; the captured State is
+          never mutated. DEX code units 1135-1149 also check f\$2 edit mode and require f\$25 View
+          non-null before isResizeEnabled(); MULTISIM_RESIZE_BRANCH logs the conditions. Every
+          isResizeEnabled call logs native/effective values. f\$17 is a later ResizeHandle Boolean
+          argument and is observed only. Both exact R8 callers are deoptimized.
           The resizeConstraints caller is also deoptimized so the inherited maximum follows the
           selected portrait columns. Current span is read from the QSPanelItem wrapper.
           Application/caller diagnostics remain fixed; GridStore 5x5/5x10 writes are unchanged.
@@ -208,7 +214,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; portrait empty QuickTileBox outer-item removal across load/update/edit-exit/commit/save with full-list geometry mutation traces; selected-column Available Tiles renderer and sentinel preservation; deoptimized GridTileItem.isResizeEnabled() if-eqz gate plus deoptimized inherited resizeConstraints caller for Multi-SIM; selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; empty QuickTileBox selected-entry retention, fixed 4x1 hidden placeholder, and full-list caller/UUID replacement probes; selected-column Available Tiles renderer and sentinel preservation; scoped f\$12 early MutableState gate override, per-call isResizeEnabled diagnostics, and deoptimized inherited resizeConstraints caller for Multi-SIM; selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
