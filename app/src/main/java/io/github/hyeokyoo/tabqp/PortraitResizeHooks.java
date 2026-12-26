@@ -489,7 +489,7 @@ final class PortraitResizeHooks {
         }
         PortraitQuickSettingsHooks.logOnce("multisim-resize-hooks-installed",
                 "Multi-SIM resize path hooks installed: Compose observer=" + composeObserverCount
-                        + ", f$17 early Boolean gate + GridTileItem.isResizeEnabled() predicate="
+                        + ", native GridTileItem.isResizeEnabled() if-eqz gate="
                         + predicateCount + ", ResizeHandle observer=" + handleObserverCount);
     }
 

@@ -257,6 +257,7 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn("int maxWidth = multiSimTile ? columns", self.resize)
         self.assertNotIn("ensureMultiSimPreHandleGateHook", self.resize)
         self.assertNotIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
+        self.assertNotIn("f$17 early Boolean gate", self.resize)
 
     def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
         self.assertIn("rendererColsEffective=", self.qs)
