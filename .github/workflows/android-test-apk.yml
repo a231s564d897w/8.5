@@ -187,7 +187,9 @@ jobs:
           boxes retain native behavior. TILE_BOX_MUTATION reports before/after full-list IDs and x,y,w,h.
           AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
           QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
-          MultiSimPreferredBar's exact f\$17 State<Boolean> true return is scoped false before its
+          The captured f\$2 edit-mode State is distinct from MultiSimPreferredBar's exact f\$17
+          State<Boolean> early gate; its true return is scoped false before the if-nez skip branch.
+          This allows the native
           if-nez skip branch, allowing GridTileItem.isResizeEnabled() and ResizeHandle to run.
           No captured State is mutated. Its inherited resize maximum follows selected portrait
           columns, and current geometry is read from the QSPanelItem wrapper.

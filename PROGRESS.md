@@ -8,8 +8,8 @@
 - **Implementation:** empty QuickTileBox wrappers are filtered from portrait selected items on load, updateQsPanelItems, edit entry/exit, commitDataChanged completion, and save. Populated/unknown boxes are preserved. Empty placeholders are excluded from TILE_DROP identity diffs. TILE_BOX_MUTATION emits before/after QuickTileBox geometry and every selected tile ID plus x,y,w,h when its membership, position, size, or inner count changes. The adapter pins only positively identified empty boxes using Collection semantics consistent with the runtime count.
 - **Multi-SIM:** the exact f\$17 State getter is hooked by receiver identity and its true return is scoped false only inside the portrait Multi-SIM edit lambda, allowing the native isResizeEnabled predicate and ResizeHandle branch to execute. No captured State is mutated. Multi-SIM max width is explicitly set to selected portrait columns; current span and position are read from its selected QSPanelItem wrapper.
 - **Preserved:** nested outer/inner StateFlow observer and flattened readonly fallback, selected-column Available Tiles renderer, sentinel preservation, GridStore 5x5/5x10 behavior, pinned AOSP test-key release signing, SystemUI process scope. Landscape panel remains stock. No unrelated files are included.
-- **Source commit:** pending creation on `qs-fixes-2-staging`; one combined implementation commit, not staged A/B/C builds.
-- **CI:** pending.
+- **Source commit:** `92b7990a566d269b677ad9bcd48dbd937fc508ff` on `qs-fixes-2-staging`; one combined implementation commit, not staged A/B/C builds.
+- **CI first attempt:** run `52018550162` reached the host suite (46/47 passed); one metadata assertion expected the prior build note `captured edit-mode State`. The workflow Build-Info was corrected to state explicitly that `f$2` is the captured edit-mode State and `f$17` is the earlier skip gate. Full build/signing was skipped after that host assertion.
 - **Device verification:** pending. Do not treat runtime behavior as proven until the new build is exercised on the phone.
 
 ---
