@@ -432,6 +432,10 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn("MULTISIM_RESIZE_BRANCH:", self.resize)
         self.assertIn("emit only on state", workflow)
         self.assertIn("resizeConstraints caller is also deoptimized", workflow)
+        self.assertIn("xml.etree.ElementTree", workflow)
+        self.assertIn('local_name.startswith("uses-permission")', workflow)
+        self.assertIn("Merged manifest permission elements:", workflow)
+        self.assertNotIn("grep -Fq '<uses-permission'", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)
 

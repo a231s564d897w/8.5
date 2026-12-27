@@ -144,13 +144,21 @@ jobs:
             echo "::error::Unexpected INTERNET permission in module manifest"
             exit 1
           fi
-          if grep -Fq '<uses-permission' "$RUNNER_TEMP/manifest.xml"; then
-            echo "::group::Merged manifest permission-like elements"
-            grep -nE '<uses-permission[^>]*>' "$RUNNER_TEMP/manifest.xml" || true
-            echo "::endgroup::"
-            echo "::error::Unexpected Android permission in module manifest"
-            exit 1
-          fi
+          python3 - "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          android_name = "{http://schemas.android.com/apk/res/android}name"
+          root = ET.parse(sys.argv[1]).getroot()
+          permissions = []
+          for element in root:
+              local_name = element.tag.rsplit("}", 1)[-1]
+              if local_name.startswith("uses-permission"):
+                  permissions.append((local_name, element.attrib.get(android_name, "<unnamed>")))
+          print("Merged manifest permission elements:", permissions)
+          if permissions:
+              raise SystemExit("Unexpected Android permission element(s) in merged module manifest")
+          PY
 
           XPOSED_ENTRY="$(unzip -p "$APK_SIGNED" assets/xposed_init | tr -d '\r\n')"
           [[ "$XPOSED_ENTRY" == "io.github.hyeokyoo.tabqp.MainHook" ]]
