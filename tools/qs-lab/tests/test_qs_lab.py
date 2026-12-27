@@ -316,6 +316,9 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         ]
         self.assertIn("QUICK_TILE_BOX_VISIBILITY_STATES", self.qs)
         self.assertIn("shouldLogQuickTileBoxVisibilityTransition", visibility)
+        self.assertIn("String size = quickTileBoxSpan(wrapper);", visibility)
+        self.assertIn('"|size=" + size', visibility)
+        self.assertIn('" size=" + size', visibility)
         self.assertIn('if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state))', visibility)
         self.assertLess(
             visibility.index("if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state))"),

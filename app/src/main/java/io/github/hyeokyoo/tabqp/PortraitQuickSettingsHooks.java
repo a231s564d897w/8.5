@@ -1782,6 +1782,17 @@ final class PortraitQuickSettingsHooks {
                 "PanelItemStoreImpl.mapNotNullQsPanelItems(Function1) null mapper probe installed: " + count);
     }
 
+    private static String quickTileBoxSpan(Object wrapper) {
+        if (wrapper == null) return "unresolved";
+        try {
+            int width = XposedHelpers.getIntField(wrapper, "spanWidth");
+            int height = XposedHelpers.getIntField(wrapper, "spanHeight");
+            return width + "x" + height;
+        } catch (Throwable t) {
+            return "unresolved";
+        }
+    }
+
     private static boolean shouldLogQuickTileBoxVisibilityTransition(
             String identity, String state) {
         if (identity == null || state == null) return false;
@@ -1836,8 +1847,9 @@ final class PortraitQuickSettingsHooks {
                     String boxIdentity = wrapper == null
                             ? "model@" + Integer.toHexString(System.identityHashCode(model))
                             : saveItemIdentity(wrapper);
+                    String size = quickTileBoxSpan(wrapper);
                     String state = event + "|inner=" + innerCount + "|native=" + nativeVisible
-                            + "|visible=" + visible + "|pos=" + position;
+                            + "|visible=" + visible + "|pos=" + position + "|size=" + size;
                     if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state)) {
                         List<String> overlaps = Collections.emptyList();
                         if (wrapper != null && selectedPanelStore != null) {
@@ -1849,7 +1861,8 @@ final class PortraitQuickSettingsHooks {
                                 + " innerCount=" + innerCount
                                 + " nativeResult=" + nativeVisible + " finalResult=" + visible
                                 + " selectedEntryRetained=" + (wrapper != null)
-                                + " pos=" + position + " shifted=0 overlapping=" + overlaps
+                                + " pos=" + position + " size=" + size
+                                + " shifted=0 overlapping=" + overlaps
                                 + " callerStack=" + callerStackFrames(4));
                     }
                     if (visible && innerCount > 0) quickTileBoxEverSeen = true;
