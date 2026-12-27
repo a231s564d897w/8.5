@@ -240,21 +240,29 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('activePanelItemsListFlow = nextInnerFlow;', self.qs)
         self.assertIn('logTileDropTransition("innerStateFlow/"', self.qs)
 
-    def test_multi_sim_uses_actual_f12_early_boolean_gate_and_logs_all_states(self):
-        self.assertIn('getObjectField(param.thisObject, "f$2")', self.resize)
-        self.assertIn('getObjectField(param.thisObject, "f$3")', self.resize)
-        self.assertIn('getObjectField(param.thisObject, "f$11")', self.resize)
-        self.assertIn('getObjectField(param.thisObject, "f$12")', self.resize)
-        self.assertIn('getObjectField(param.thisObject, "f$17")', self.resize)
+    def test_multi_sim_uses_exact_dex_branch_and_scoped_resize_predicate(self):
+        for field in ("f$2", "f$3", "f$11", "f$12", "f$16",
+                      "f$17", "f$18", "f$19", "f$25", "f$26"):
+            self.assertIn(f'getObjectField(param.thisObject, "{field}")', self.resize)
+        self.assertIn('readComposeBooleanField(param.thisObject, "f$5")', self.resize)
+        self.assertIn('readComposeBooleanField(param.thisObject, "f$9")', self.resize)
+        self.assertIn("MULTISIM_RESIZE_BRANCH:", self.resize)
+        self.assertIn("f$17Value=", self.resize)
+        self.assertIn("f$18Value=", self.resize)
+        self.assertIn("f$25ViewPresent=", self.resize)
+        self.assertIn("f$9=", self.resize)
+        self.assertIn("f$5=", self.resize)
+        self.assertIn("callsite=GridTileItem.isResizeEnabled@0x0508", self.resize)
+        self.assertIn("skipIfFalse=0x050f", self.resize)
+        self.assertIn("getEdgeOwnerDraw", self.resize)
+        self.assertIn("getCornerOwnerDraw", self.resize)
         self.assertIn("ensureMultiSimEarlyGateHook(earlyGateState)", self.resize)
         self.assertIn("ACTIVE_MULTISIM_EARLY_GATE_STATE", self.resize)
         self.assertIn("MULTISIM_EARLY_GATE:", self.resize)
-        self.assertIn("f$4=", self.resize)
-        self.assertIn("f$5=", self.resize)
-        self.assertIn("f$6=", self.resize)
-        self.assertIn("f$9=", self.resize)
-        self.assertIn("f$21=", self.resize)
-        self.assertIn("f$22=", self.resize)
+        self.assertIn("logMultiSimStateChange", self.resize)
+        self.assertIn("qsgrid_multisim_previous_scope", self.resize)
+        self.assertIn("restoreMultiSimScope(", self.resize)
+        self.assertIn("parentCalled || nestedHandleCalled", self.resize)
         self.assertIn('Stock.QS + "ui.base.spannablegrid.SpannableGridTileKt" + "$" + "$ExternalSyntheticLambda3"', self.resize)
         self.assertIn('Stock.QS + "ui.base.spannablegrid.ResizeHandleKt" + "$" + "$ExternalSyntheticLambda4"', self.resize)
         self.assertIn("deoptimizeCaller(loader,", self.resize)
@@ -262,10 +270,57 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn('"MULTISIM_PREDICATE: tile=" + tileType', self.resize)
         self.assertIn("nativeEnabled + \" effective=\" + effective", self.resize)
         self.assertIn("MULTISIM_RESIZE_HANDLE: method=", self.resize)
+        self.assertIn("if (!PortraitQuickSettingsHooks.isPortrait()", self.resize)
+        self.assertIn("!multiSimInScope && !PortraitQuickSettingsHooks.isPortraitPanelScreen()", self.resize)
         self.assertIn("param.setResult(Boolean.TRUE);", self.resize)
         self.assertIn("findPanelItemSpan", self.resize)
         self.assertIn("int maxWidth = multiSimTile ? columns", self.resize)
+        self.assertNotIn('Util.log("MULTISIM_COMPOSE:', self.resize)
+        self.assertNotIn('Util.log("MULTISIM_RESIZE_BRANCH:', self.resize)
+        self.assertNotIn('Util.log("MULTISIM_EARLY_GATE:', self.resize)
         self.assertNotIn("ACTIVE_MULTISIM_PRE_HANDLE_GATE", self.resize)
+
+    def test_load_event_coordinator_reads_resumed_screen_and_original_collection(self):
+        load_hook = self.qs[
+            self.qs.index("private static void hookLoadEventCoordinator"):
+            self.qs.index("private static void replacePortraitLoadEventItems")
+        ]
+        self.assertIn('getObjectField(continuation, "L$1")', load_hook)
+        self.assertIn('getObjectField(continuation, "result")', load_hook)
+        self.assertIn("boolean resumed = screen == null;", load_hook)
+        self.assertIn('screenSource=" + (resumed ? "continuation.L$1" : "args[1]")', load_hook)
+        self.assertIn('LOAD_EVENT_ITEMS.set((List<?>) result)', load_hook)
+        self.assertNotIn('!"PORTRAIT".equals(String.valueOf(param.args[1]))) return;', load_hook)
+
+    def test_load_event_filter_replaces_stock_portrait_width_four_with_selected_width(self):
+        restore = self.qs[
+            self.qs.index("private static void replacePortraitLoadEventItems"):
+            self.qs.index("private static String findGridSizeWriterCaller")
+        ]
+        self.assertIn("nativeGridWidth=\" + GridColumns.MIN", restore)
+        self.assertIn("effectiveGridWidth=\" + selectedColumns", restore)
+        self.assertIn("right <= selectedColumns", restore)
+        self.assertIn("selectedWidthItems.add(item)", restore)
+        self.assertIn("param.args[valueIndex] = selectedWidthItems;", restore)
+        self.assertIn("nativeDroppedCount=", restore)
+        self.assertIn("restoredCount=", restore)
+        self.assertIn("restoredItems=", restore)
+        self.assertIn("beyondSelectedItems=", restore)
+        self.assertIn("LOAD_EVENT_FILTER_DECISION:", restore)
+        self.assertNotIn("panelAdapter.normalize", restore)
+
+    def test_quick_tile_box_visibility_logs_only_state_transitions(self):
+        visibility = self.qs[
+            self.qs.index("private static void hookQuickTileBoxVisibility"):
+            self.qs.index("private static void hookCommitDataChangedScope")
+        ]
+        self.assertIn("QUICK_TILE_BOX_VISIBILITY_STATES", self.qs)
+        self.assertIn("shouldLogQuickTileBoxVisibilityTransition", visibility)
+        self.assertIn('if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state))', visibility)
+        self.assertLess(
+            visibility.index("if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state))"),
+            visibility.index('Util.log("TILE_BOX: event=" + event')
+        )
 
     def test_available_renderer_snapshot_reports_effective_columns_and_sentinels(self):
         self.assertIn("rendererColsEffective=", self.qs)
@@ -367,9 +422,15 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
     def test_build_info_describes_actual_multi_sim_resize_gate(self):
         workflow = (ROOT.parents[1] / ".github/workflows/android-test-apk.yml").read_text()
         self.assertIn("f\\$12 MutableState<Boolean> is the early if-nez gate", workflow)
-        self.assertIn("f\\$17 is a later", workflow)
+        self.assertIn("f\\$17 must be false", workflow)
+        self.assertIn("f\\$18 false", workflow)
+        self.assertIn("f\\$9=false", workflow)
+        self.assertIn("f\\$5=false", workflow)
+        self.assertIn("f\\$26 is the later", workflow)
+        self.assertIn("LoadEventCoordinatorImpl#loadTilesAsScreenType DEX filter", workflow)
+        self.assertIn("LOAD_EVENT_FILTER_DECISION", workflow)
         self.assertIn("MULTISIM_RESIZE_BRANCH:", self.resize)
-        self.assertIn("MULTISIM_RESIZE_BRANCH logs the conditions", workflow)
+        self.assertIn("emit only on state", workflow)
         self.assertIn("resizeConstraints caller is also deoptimized", workflow)
         self.assertNotIn("f$11 Boolean Compose gate", workflow)
         self.assertNotIn("f$3 AnimationState", workflow)

@@ -98,6 +98,18 @@
       "persistedLayoutType": "GridTileData",
       "orientationKey": "PORTRAIT"
     },
+    "loadEventCoordinator": {
+      "class": "com.android.systemui.samsung.quicksetting.ui.panel.LoadEventCoordinatorImpl",
+      "method": "loadTilesAsScreenType(LoadEvent,ScreenType,ContinuationImpl)",
+      "line": 312,
+      "filter": "QSPanelItem.spanOffset.x + spanWidth <= maxWidth",
+      "nativePortraitMaxWidth": 4,
+      "nativeLandscapeMaxWidth": 8,
+      "selectedPortraitMaxWidth": "Prefs.portraitColumns()",
+      "resumeState": "LoadEventCoordinatorImpl$loadTilesAsScreenType$1.L$1=ScreenType; continuation.result is Collection<QSPanelItem> after throwOnFailure",
+      "override": "Restore original QSPanelItem object references and order when x>=0,y>=0,spanWidth>0,spanHeight>0 and x+spanWidth<=selectedPortraitMaxWidth",
+      "diagnostic": "LOAD_EVENT_FILTER_DECISION logs native/effective widths, source/native/effective counts, restored and out-of-selected-bounds tiles with reasons"
+    },
     "resize": {
       "constraintsClass": "com.android.systemui.samsung.quicksetting.domain.model.SpanSizeConstraints",
       "constraintsFields": [
@@ -129,12 +141,18 @@
         "editModeField": "f$2 (MutableState<Boolean>) supplied from EditModeViewModelImpl.editMode.collectAsStateWithLifecycle",
         "animationField": "f$3 (State<Float>; runtime AnimationState)",
         "otherStateField": "f$11 (State<Float>; runtime AnimationState)",
-        "observedStateField": "f$17 (State<Boolean>) is read after isResizeEnabled() and passed as a Boolean argument to ResizeHandle",
-        "nativeResizeGate": "GridTileItem.isResizeEnabled(): boolean; its result is tested by if-eqz before ResizeHandle; MultiSimPreferredBar's interface default returns false because it is not a TimeInterpolator",
-        "nativeResizeGateOverride": "Deoptimize SpannableGridTileKt$ExternalSyntheticLambda3.invoke, then return true from GridTileItem.isResizeEnabled only inside the portrait Multi-SIM edit invocation",
+        "observedStateField": "f$17 (State<Boolean>) must be false for the decorated-item branch to continue; it is not the final isResizeEnabled gate",
+        "f18StateField": "f$18 (MutableState<Boolean>) is read after f$2; if-nez true skips that body, so it must be false",
+        "f25ViewField": "f$25 captured AndroidComposeView; if-nez null skips the body",
+        "additionalHandleConditions": "After f$25: f$9 must be false; f$2 editMode State.getValue() must be true; f$5 must be false; then GridTileItem.isResizeEnabled() is invoked",
+        "nativeResizeGate": "GridTileItem.isResizeEnabled(): boolean; callsite 0x0508, result tested by if-eqz at 0x050f; true is required to invoke ResizeHandle",
+        "nativeResizeGateDex": "GridTileItem.isResizeEnabled() returns (this instanceof MultiSimPreferredBar), so MultiSimPreferredBar's native default is true",
+        "nativeResizeGateOverride": "Deoptimize SpannableGridTileKt$ExternalSyntheticLambda3.invoke; in the identity-scoped portrait Multi-SIM compose frame log and ensure the predicate result is true without requiring a live GridStore width lookup",
         "constraintsCallSite": "ResizeHandleKt$ExternalSyntheticLambda4.invoke calls GridTileItem.resizeConstraints(int); deoptimize this caller so the selected-column maximum override is applied",
         "affordance": "ResizeHandleKt.ResizeHandle-*",
-        "scopedOverride": "Do not mutate captured State; observe f$17 only. Override the actual isResizeEnabled() result to true only for MultiSimPreferredBar inside the portrait edit lambda"      }
+        "resizeHandleLaterArgument": "f$26 Boolean is read at code unit 0x0598 and passed to ResizeHandle after isResizeEnabled; it is not the callsite gate",
+        "scopeNesting": "Nested Lambda3 calls save and restore the previous predicate/State/handle ThreadLocal scope; a child handle invocation propagates to the parent scope",
+        "scopedOverride": "Do not mutate captured State. Observe the f$17/f$18/f$25/f$9/f$5 guards; set only GridTileItem.isResizeEnabled() effective result true inside the exact Multi-SIM portrait scope"      }
     }
   },
   "observations": {
@@ -174,10 +192,12 @@
     "screenDensityAndPixelMetrics": "not included in this fixture; no dimensions are guessed",
     "panelItemsMutationPath": "verified in supplied SystemUI.apk DEX; all PanelItemStoreImpl QS-list map/update methods funnel through updateQsPanelItems and its direct StateFlowImpl<List> setValue",
     "panelItemsNesting": "Verified in supplied SystemUI.apk DEX: PanelItemStoreImpl.<init> creates inner MutableStateFlow(EmptyList), then wraps it in outer MutableStateFlow(innerFlow); updateQsPanelItems reads outer.getValue() and writes the List to the inner flow.",
-    "multiSimGate": "Verified in supplied SystemUI.apk DEX: SpannableGridTileKt$ExternalSyntheticLambda3.invoke first reads f$2 editMode, then reads f$12 MutableState<Boolean>; its if-nez branch skips the panel body when true before GridTileItem.isResizeEnabled(). f$17 is read later as a ResizeHandle Boolean argument.",
+    "loadEventCoordinatorFilter": "Verified in supplied SystemUI.apk DEX: LoadEventCoordinatorImpl#loadTilesAsScreenType code 0x00c7 selects maxWidth=4 for PORTRAIT and 8 for LANDSCAPE; 0x00cf drops a QSPanelItem when x+spanWidth exceeds the width. The resumed continuation stores ScreenType in L$1 and the loaded Collection<QSPanelItem> in result.",
+    "multiSimGate": "Verified in supplied SystemUI.apk DEX: after f$25, f$9 must be false, f$2 editMode State.getValue() true and f$5 false; then GridTileItem.isResizeEnabled() is called at 0x0508 and if-eqz at 0x050f skips ResizeHandle when its result is false.",
     "multiSimEarlyGate": "f$12 getter return is scoped false only for the identity-matched state during portrait MultiSimPreferredBar edit composition; captured MutableState is never mutated.",
-    "multiSimResizeBranchConditions": "Code units 1135-1149 require f$12 State present, f$2 editMode State.getValue()==true, and captured f$25 View non-null before GridTileItem.isResizeEnabled().",
-    "multiSimLaterState": "f$17 State is read later and passed as the Boolean ResizeHandle argument; not the early invocation gate.",
+    "multiSimDecoratedBranch": "The preceding decorated-item branch requires f$17=false, f$2=true, f$18=false and f$25 View non-null.",
+    "multiSimNativePredicate": "GridTileItem.isResizeEnabled() interface default returns this instanceof MultiSimPreferredBar, therefore native result true for MultiSimPreferredBar.",
+    "multiSimResizeHandleArgument": "f$26 Boolean is passed into ResizeHandle after the isResizeEnabled call; it is not the pre-call gate.",
     "multiSimAnimation": "f$3 is State<Float> and runtime AnimationState, not Boolean; f$11 is another State and is not forced or treated as the native resize predicate."
   }
 }

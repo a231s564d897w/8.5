@@ -183,24 +183,37 @@ jobs:
           saveTiles compares persisted GridTileData type|spec identities, including populated QuickTileBox.
           Empty QuickTileBox remains in Samsung's selected panel list; it is never deleted by
           load restoration, updateQsPanelItems, edit entry/exit, commit completion, or save hooks.
-          Its hidden portrait wrapper is fixed at x=0, 4x1, and TILE_BOX_RETAINED logs that the
-          selected entry persists. PANEL_LIST_REPLACEMENT records count and identity changes for
-          QuickTileBox/MultiSimPreferredBar with before/after IDs, geometry, and caller stacks across
-          selected backing flows, EditMode, DataStore load/reset, TileLoadPostprocessor, and defaults.
+          Its hidden portrait wrapper is fixed at x=0, 4x1. TILE_BOX visibility logs only when
+          its hidden/visible state, selected position, or size changes; portrait only.
+          The confirmed LoadEventCoordinatorImpl#loadTilesAsScreenType DEX filter compares
+          QSPanelItem.x + spanWidth against a hardcoded 4 for PORTRAIT (8 for LANDSCAPE).
+          Its resumed continuation holds ScreenType in L$1 and the loaded Collection<QSPanelItem>
+          in result. The portrait hook restores original item references whose right edge fits
+          Prefs.portraitColumns(), without repacking or changing their UUIDs. LOAD_EVENT_FILTER_DECISION
+          logs native/effective widths, input/output counts, every restored tile and any tile still
+          outside selected bounds. The PID 9096 case changes the native 11-item result back to 11
+          items at selectedCols=6, including BrightBarWithTile, VolumeBarWithTile, and MediaPlayer.
           AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
           QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
-          The captured edit-mode State f\$2 identifies the active portrait editor transaction.
           DEX code units 0146-0156 show f\$12 MutableState<Boolean> is the early if-nez gate;
-          true skips the body before GridTileItem.isResizeEnabled(). Its exact state getter result
-          is scoped false only during portrait Multi-SIM edit composition; the captured State is
-          never mutated. DEX code units 1135-1149 also check f\$2 edit mode and require f\$25 View
-          non-null before isResizeEnabled(); MULTISIM_RESIZE_BRANCH logs the conditions. Every
-          isResizeEnabled call logs native/effective values. f\$17 is a later ResizeHandle Boolean
-          argument and is observed only. Both exact R8 callers are deoptimized.
-          The resizeConstraints caller is also deoptimized so the inherited maximum follows the
-          selected portrait columns. Current span is read from the QSPanelItem wrapper.
-          Application/caller diagnostics remain fixed; GridStore 5x5/5x10 writes are unchanged.
-          Hooks remain portrait-only; landscape remains stock. Device runtime verification pending.
+          its getter return is identity-scoped false only during the exact portrait Multi-SIM edit
+          lambda; the captured State is never mutated. In the
+          decorated branch f\$17 must be false, f\$2 editMode true, f\$18 false, and f\$25
+          View non-null. After f\$25, the remaining branch conditions are f\$9=false,
+          f\$2 editMode=true, and f\$5=false, followed by GridTileItem.isResizeEnabled()
+          at DEX 0x0508; if-eqz at 0x050f skips ResizeHandle when that predicate is false.
+          GridTileItem.isResizeEnabled() native default returns true for MultiSimPreferredBar.
+          The scoped hook guarantees/logs effective true without requiring a live GridStore
+          ownership lookup, and nested compose scopes restore their parent ThreadLocal state.
+          MULTISIM_COMPOSE, MULTISIM_RESIZE_BRANCH, and MULTISIM_EARLY_GATE emit only on state
+          transitions. MULTISIM_PREDICATE records native/effective results for every call and
+          MULTISIM_RESIZE_HANDLE records every ResizeHandle invocation. f\$26 is the later
+          Boolean argument passed into ResizeHandle, not the callsite gate.
+          Both exact R8 callers are deoptimized. The resizeConstraints caller is also deoptimized
+          so the inherited maximum follows selected portrait columns. Current span is read from
+          the QSPanelItem wrapper. Application/caller diagnostics remain fixed; GridStore 5x5/5x10
+          writes are unchanged. Hooks remain portrait-only; landscape remains stock.
+          Device runtime verification pending.
           EOF
 
           {
@@ -214,7 +227,7 @@ jobs:
             echo "- Signature: verified with the fixed AOSP development test certificate"
             echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
             echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
-            echo "- Functional status: nested outer/inner StateFlow observer and flattened readonly fallback; shrink-only real-tile identity diff; empty QuickTileBox selected-entry retention, fixed 4x1 hidden placeholder, and full-list caller/UUID replacement probes; selected-column Available Tiles renderer and sentinel preservation; scoped f\$12 early MutableState gate override, per-call isResizeEnabled diagnostics, and deoptimized inherited resizeConstraints caller for Multi-SIM; selected-column maximum and QSPanelItem current-span readback; portrait panel only, landscape stock, device runtime verification pending"
+            echo "- Functional status: nested StateFlow observer; selected-width override for the DEX-confirmed LoadEventCoordinator portrait width-4 filter using the resumed continuation's original QSPanelItem collection; empty QuickTileBox retained, hidden 4x1, transition-only visibility logs; Multi-SIM f\$12/f\$17/f\$18/f\$25/f\$9/f\$5 branch diagnostics, nested scope-safe isResizeEnabled effective true, transition-only compose/gate logs, every predicate/handle invocation logged; selected-column maximum and QSPanelItem current-span readback; portrait only, landscape stock, device runtime verification pending"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"

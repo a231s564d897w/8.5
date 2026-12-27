@@ -86,6 +86,7 @@ final class PortraitQuickSettingsHooks {
     private static final ThreadLocal<Object> ACTIVE_QUICK_TILE_BOX_MODEL = new ThreadLocal<>();
     private static final Set<String> LOG_ONCE = ConcurrentHashMap.newKeySet();
     private static final Set<String> HOOKS_FAILED = ConcurrentHashMap.newKeySet();
+    private static final Map<String, String> QUICK_TILE_BOX_VISIBILITY_STATES = new ConcurrentHashMap<>();
     private static final AtomicInteger HOOKS_OK = new AtomicInteger();
 
     private static volatile Object selectedPanelStore;
@@ -1308,9 +1309,24 @@ final class PortraitQuickSettingsHooks {
                     Object previous = LOAD_EVENT_ITEMS.get();
                     param.setObjectExtra("tabqp_previous_load_items", previous);
                     LOAD_EVENT_ITEMS.remove();
-                    if (!isPortrait() || !"PORTRAIT".equals(String.valueOf(param.args[1]))) return;
 
                     try {
+                        Object continuation = param.args == null || param.args.length < 3
+                                ? null : param.args[2];
+                        Object screen = param.args == null || param.args.length < 2
+                                ? null : param.args[1];
+                        // loadTilesAsScreenType is a suspend function. On invokeSuspend the
+                        // compiler re-enters it with a null positional ScreenType and restores
+                        // the original value from continuation.L$1. The stock width-4 filter
+                        // runs only on this resumed path, so relying on args[1] misses its source.
+                        boolean resumed = screen == null;
+                        if (screen == null && continuation != null) {
+                            screen = XposedHelpers.getObjectField(continuation, "L$1");
+                        }
+                        if (!isPortrait() || !"PORTRAIT".equals(String.valueOf(screen))) return;
+                        if (continuation == null
+                                || !continuation.getClass().getName().contains("$loadTilesAsScreenType$1")) return;
+
                         Object panel = XposedHelpers.getObjectField(param.thisObject, "panelItemStore");
                         if (panel == null || !PANEL_STORE.equals(panel.getClass().getName())) return;
                         selectedPanelStore = panel;
@@ -1320,17 +1336,17 @@ final class PortraitQuickSettingsHooks {
                             hookGridSizeFlowWriters(portraitPanelItemsFlow.getClass());
                         }
 
-                        Object continuation = param.args[2];
-                        if (continuation == null
-                                || !continuation.getClass().getName().contains("$loadTilesAsScreenType$1")) return;
                         Object result = XposedHelpers.getObjectField(continuation, "result");
                         if (result instanceof List) LOAD_EVENT_ITEMS.set((List<?>) result);
                         else if (result instanceof Collection) {
                             LOAD_EVENT_ITEMS.set(new ArrayList<>((Collection<?>) result));
                         }
                         if (LOAD_EVENT_ITEMS.get() != null) {
-                            Util.log("PANEL_LOAD_EVENT_SOURCE: screen=PORTRAIT loadEvent="
-                                    + param.args[0] + " sourceItems=" + describePanelItems(LOAD_EVENT_ITEMS.get())
+                            Util.log("PANEL_LOAD_EVENT_SOURCE: screen=PORTRAIT resumed=" + resumed
+                                    + " screenSource=" + (resumed ? "continuation.L$1" : "args[1]")
+                                    + " loadEvent=" + param.args[0]
+                                    + " sourceCount=" + LOAD_EVENT_ITEMS.get().size()
+                                    + " sourceItems=" + describePanelItems(LOAD_EVENT_ITEMS.get())
                                     + " store@" + Integer.toHexString(System.identityHashCode(panel))
                                     + " callerStack=" + callerStackFrames(5));
                         }
@@ -1355,55 +1371,76 @@ final class PortraitQuickSettingsHooks {
 
     private static void replacePortraitLoadEventItems(
             XC_MethodHook.MethodHookParam param, int valueIndex) {
-        List<?> original = LOAD_EVENT_ITEMS.get();
-        if (original == null || !isPortraitPanelStoreScreen() || param.args == null
-                || param.args.length <= valueIndex || !(param.args[valueIndex] instanceof List)
-                || panelAdapter == null) return;
-        List<?> filtered = (List<?>) param.args[valueIndex];
-        // Empty QuickTileBox is a Samsung-owned selected-panel placeholder and remains in the load result.
-        List<?> loadSource = original;
-        if (original.size() <= filtered.size()) return;
+        List<?> source = LOAD_EVENT_ITEMS.get();
+        if (source == null || !isPortraitPanelStoreScreen() || param.args == null
+                || param.args.length <= valueIndex || !(param.args[valueIndex] instanceof List)) return;
 
-        int columns = Prefs.portraitColumns();
-        if (columns < GridColumns.MIN || columns > GridColumns.MAX) return;
+        List<?> nativeFiltered = (List<?>) param.args[valueIndex];
+        int selectedColumns = Prefs.portraitColumns();
+        if (selectedColumns < GridColumns.MIN || selectedColumns > GridColumns.MAX) return;
+
         try {
-            Set<Object> kept = Collections.newSetFromMap(new IdentityHashMap<>());
-            kept.addAll(filtered);
-            int validRejected = 0;
-            for (Object item : original) {
-                if (kept.contains(item)) continue;
+            Set<Object> nativeKept = Collections.newSetFromMap(new IdentityHashMap<>());
+            nativeKept.addAll(nativeFiltered);
+            ArrayList<Object> selectedWidthItems = new ArrayList<>(source.size());
+            List<String> restoredItems = new ArrayList<>();
+            List<String> rejectedItems = new ArrayList<>();
+            int nativeDropped = Math.max(0, source.size() - nativeFiltered.size());
+            int restored = 0;
+
+            // DEX-verified LoadEventCoordinatorImpl#loadTilesAsScreenType:312 does only
+            // x + spanWidth <= 4 for PORTRAIT (8 for LANDSCAPE). Rebuild the selected
+            // portrait list from the pre-filter source, retaining the exact QSPanelItem
+            // objects and order whenever their right edge fits the selected width.
+            // No adapter repack is needed: these positions are already the persisted,
+            // collision-free GridTileData positions; normalizing here would replace the
+            // Samsung wrapper/UUIDs unnecessarily.
+            for (Object item : source) {
                 long offset = XposedHelpers.getLongField(item, "spanOffset");
                 int x = (int) (offset >> 32);
+                int y = (int) offset;
                 int width = XposedHelpers.getIntField(item, "spanWidth");
-                if ((long) x + width <= columns) validRejected++;
-            }
-
-            List<?> normalized = panelAdapter.normalize(loadSource, columns, columns, true,
-                    PortraitResizeHooks.readMultiSimSpanWidth(columns));
-            int adjustedInBounds = 0;
-            for (int i = 0; i < Math.min(loadSource.size(), normalized.size()); i++) {
-                Object before = loadSource.get(i);
-                Object after = normalized.get(i);
-                long oldOffset = XposedHelpers.getLongField(before, "spanOffset");
-                long newOffset = XposedHelpers.getLongField(after, "spanOffset");
-                int oldX = (int) (oldOffset >> 32);
-                int oldY = (int) oldOffset;
-                int oldWidth = XposedHelpers.getIntField(before, "spanWidth");
-                if ((long) oldX + oldWidth <= columns
-                        && (oldX != (int) (newOffset >> 32) || oldY != (int) newOffset
-                        || oldWidth != XposedHelpers.getIntField(after, "spanWidth"))) {
-                    adjustedInBounds++;
+                int height = XposedHelpers.getIntField(item, "spanHeight");
+                long right = (long) x + width;
+                boolean withinSelected = x >= 0 && y >= 0 && width > 0 && height > 0
+                        && right <= selectedColumns;
+                if (withinSelected) {
+                    selectedWidthItems.add(item);
+                    if (!nativeKept.contains(item)) {
+                        restored++;
+                        restoredItems.add(describeTileForDiagnostic(item)
+                                + " reason=NATIVE_PORTRAIT_WIDTH_4_REJECTED_RIGHT_EDGE_" + right
+                                + "_WITHIN_SELECTED_WIDTH_" + selectedColumns);
+                    }
+                } else if (!nativeKept.contains(item)) {
+                    rejectedItems.add(describeTileForDiagnostic(item)
+                            + " reason=OUTSIDE_SELECTED_WIDTH_" + selectedColumns
+                            + " x=" + x + " width=" + width + " right=" + right);
                 }
             }
 
-            param.args[valueIndex] = normalized;
+            param.args[valueIndex] = selectedWidthItems;
             param.setObjectExtra("tabqp_load_event_restore", new Object[]{
-                    original.size(), filtered.size(), validRejected, columns, adjustedInBounds
+                    source.size(), nativeFiltered.size(), restored, selectedColumns, rejectedItems.size()
             });
-            logPanelListReplacement("LoadEventCoordinator/restore-selected-width",
-                    original, normalized, selectedPanelStore);
+            Util.log("LOAD_EVENT_FILTER_DECISION: caller=LoadEventCoordinatorImpl#loadTilesAsScreenType:312"
+                    + " screen=PORTRAIT nativeGridWidth=" + GridColumns.MIN
+                    + " effectiveGridWidth=" + selectedColumns
+                    + " selectedCols=" + selectedColumns
+                    + " sourceCount=" + source.size()
+                    + " nativeOutputCount=" + nativeFiltered.size()
+                    + " nativeDroppedCount=" + nativeDropped
+                    + " restoredCount=" + restored
+                    + " beyondSelectedCount=" + rejectedItems.size()
+                    + " restoredItems=" + restoredItems
+                    + " beyondSelectedItems=" + rejectedItems
+                    + " nativeOutputItems=" + describePanelItems(nativeFiltered)
+                    + " effectiveOutputItems=" + describePanelItems(selectedWidthItems)
+                    + " callerStack=" + callerStackFrames(6));
+            logPanelListReplacement("LoadEventCoordinator/override-stock-width-4",
+                    nativeFiltered, selectedWidthItems, selectedPanelStore);
         } catch (Throwable t) {
-            Util.log("LoadEventCoordinator selected-width restore skipped: " + t);
+            Util.log("LOAD_EVENT_FILTER_DECISION: restoration failed; native Samsung width-4 result retained: " + t);
         }
     }
 
@@ -1745,6 +1782,13 @@ final class PortraitQuickSettingsHooks {
                 "PanelItemStoreImpl.mapNotNullQsPanelItems(Function1) null mapper probe installed: " + count);
     }
 
+    private static boolean shouldLogQuickTileBoxVisibilityTransition(
+            String identity, String state) {
+        if (identity == null || state == null) return false;
+        String previous = QUICK_TILE_BOX_VISIBILITY_STATES.put(identity, state);
+        return !state.equals(previous);
+    }
+
     private static void hookQuickTileBoxVisibility(ClassLoader loader) throws Exception {
         Class<?> boxClass = XposedHelpers.findClass(QUICK_TILE_BOX_ITEM, loader);
         Class<?> renderer = XposedHelpers.findClass(Stock.QS + "ui.tiles.QuickTileBoxKt", loader);
@@ -1780,13 +1824,6 @@ final class PortraitQuickSettingsHooks {
                     int innerCount = model == null ? -1 : quickTileBoxInnerCount(model);
                     Object wrapper = findQuickTileBoxPanelWrapper(model);
                     String position = wrapper == null ? "unresolved" : quickTileBoxPosition(wrapper);
-                    List<String> overlaps = Collections.emptyList();
-                    if (wrapper != null && selectedPanelStore != null) {
-                        try {
-                            overlaps = findQuickTileBoxOverlaps(readCurrentPanelItems(selectedPanelStore));
-                        } catch (Throwable ignored) { }
-                    }
-
                     boolean nativeVisible = Boolean.TRUE.equals(param.getResult());
                     boolean visible = nativeVisible;
                     if (innerCount == 0) {
@@ -1796,13 +1833,25 @@ final class PortraitQuickSettingsHooks {
                     }
                     String event = innerCount == 0 ? "HIDDEN_EMPTY"
                             : visible ? "SHOWN" : "HIDDEN";
-                    String key = "qtb-native-visibility-" + event + "-" + innerCount
-                            + "-" + position + "-" + overlaps;
-                    Util.log("TILE_BOX: event=" + event + " innerCount=" + innerCount
-                            + " nativeResult=" + nativeVisible + " finalResult=" + visible
-                            + " selectedEntryRetained=" + (wrapper != null)
-                            + " pos=" + position + " shifted=0 overlapping=" + overlaps
-                            + " callerStack=" + callerStackFrames(4));
+                    String boxIdentity = wrapper == null
+                            ? "model@" + Integer.toHexString(System.identityHashCode(model))
+                            : saveItemIdentity(wrapper);
+                    String state = event + "|inner=" + innerCount + "|native=" + nativeVisible
+                            + "|visible=" + visible + "|pos=" + position;
+                    if (shouldLogQuickTileBoxVisibilityTransition(boxIdentity, state)) {
+                        List<String> overlaps = Collections.emptyList();
+                        if (wrapper != null && selectedPanelStore != null) {
+                            try {
+                                overlaps = findQuickTileBoxOverlaps(readCurrentPanelItems(selectedPanelStore));
+                            } catch (Throwable ignored) { }
+                        }
+                        Util.log("TILE_BOX: event=" + event + " id=" + boxIdentity
+                                + " innerCount=" + innerCount
+                                + " nativeResult=" + nativeVisible + " finalResult=" + visible
+                                + " selectedEntryRetained=" + (wrapper != null)
+                                + " pos=" + position + " shifted=0 overlapping=" + overlaps
+                                + " callerStack=" + callerStackFrames(4));
+                    }
                     if (visible && innerCount > 0) quickTileBoxEverSeen = true;
                 }
             });
