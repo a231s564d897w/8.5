@@ -145,6 +145,9 @@ jobs:
             exit 1
           fi
           if grep -Fq '<uses-permission' "$RUNNER_TEMP/manifest.xml"; then
+            echo "::group::Merged manifest permission-like elements"
+            grep -nE '<uses-permission[^>]*>' "$RUNNER_TEMP/manifest.xml" || true
+            echo "::endgroup::"
             echo "::error::Unexpected Android permission in module manifest"
             exit 1
           fi
