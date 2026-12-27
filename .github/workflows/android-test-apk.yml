@@ -198,7 +198,7 @@ jobs:
           its hidden/visible state, selected position, or size changes; portrait only.
           The confirmed LoadEventCoordinatorImpl#loadTilesAsScreenType DEX filter compares
           QSPanelItem.x + spanWidth against a hardcoded 4 for PORTRAIT (8 for LANDSCAPE).
-          Its resumed continuation holds ScreenType in L$1 and the loaded Collection<QSPanelItem>
+          Its resumed continuation holds ScreenType in L\$1 and the loaded Collection<QSPanelItem>
           in result. The portrait hook restores original item references whose right edge fits
           Prefs.portraitColumns(), without repacking or changing their UUIDs. LOAD_EVENT_FILTER_DECISION
           logs native/effective widths, input/output counts, every restored tile and any tile still

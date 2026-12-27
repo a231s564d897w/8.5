@@ -428,6 +428,7 @@ class RuntimeSourceProbeRegressionTests(unittest.TestCase):
         self.assertIn("f\\$5=false", workflow)
         self.assertIn("f\\$26 is the later", workflow)
         self.assertIn("LoadEventCoordinatorImpl#loadTilesAsScreenType DEX filter", workflow)
+        self.assertIn("continuation holds ScreenType in L\\$1", workflow)
         self.assertIn("LOAD_EVENT_FILTER_DECISION", workflow)
         self.assertIn("MULTISIM_RESIZE_BRANCH:", self.resize)
         self.assertIn("emit only on state", workflow)
