@@ -3169,13 +3169,9 @@ final class PortraitQuickSettingsHooks {
     }
 
     private static boolean needsQuickTileBoxExpansion(List<?> items, int selected) {
-        Object box = findQuickTileBoxWrapper(items);
-        if (box == null || quickTileBoxInnerCount(box) <= 0) return false;
-        try {
-            return XposedHelpers.getIntField(box, "spanWidth") < selected;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        // QuickTileBox must not be forced to full selected width in portrait.
+        // Keep native/saved geometry; only the empty placeholder is normalized by the adapter.
+        return false;
     }
 
     private static List<?> withoutEmptyQuickTileBoxes(List<?> source) {
