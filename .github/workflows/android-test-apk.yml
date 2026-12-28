@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - main
-      - qs-fixes-2-staging
       - rework
     paths:
       - '.github/workflows/android-test-apk.yml'
