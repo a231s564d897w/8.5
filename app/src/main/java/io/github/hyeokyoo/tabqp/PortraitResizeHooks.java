@@ -555,7 +555,7 @@ final class PortraitResizeHooks {
                     // this is the active portrait Multi-SIM lambda.
                     if (!multiSimTile || !PortraitQuickSettingsHooks.isPortrait()) return;
                     boolean portraitPanel = PortraitQuickSettingsHooks.isPortraitPanelScreen();
-                    if (!multiSimInScope && !portraitPanel) return;
+                    if (!multiSimInScope && !PortraitQuickSettingsHooks.isPortraitPanelScreen()) return;
                     String tileType = tile.getClass().getSimpleName();
                     boolean nativeEnabled = Boolean.TRUE.equals(param.getResult());
                     boolean effective = nativeEnabled;
