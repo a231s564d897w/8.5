@@ -66,7 +66,8 @@ final class PortraitResizeHooks {
             MEDIA_PLAYER,
             MULTI_SIM,
             ITEMS + "QuickTile",
-            ITEMS + "QuickTileDrawer"
+            ITEMS + "QuickTileDrawer",
+            ITEMS + "QuickTileBox"
     };
 
     static void install(ClassLoader loader) {
@@ -181,7 +182,11 @@ final class PortraitResizeHooks {
                                     ? columns : Math.min(originalMaxWidth, columns);
 
                             if (multiSimTile) {
-                                minWidth = Math.min(MULTI_SIM_MIN_WIDTH, maxWidth);
+                                // Keep Samsung's native min width/height (including vertical resize)
+                                // but never exceed the selected portrait grid width.
+                                minWidth = Math.max(1, Math.min(minWidth, maxWidth));
+                                minHeight = Math.max(1, minHeight);
+                                maxHeight = Math.max(minHeight, maxHeight);
                             } else {
                                 minWidth = Math.min(minWidth, maxWidth);
                             }
@@ -278,7 +283,7 @@ final class PortraitResizeHooks {
                             int x = (int) (offset >> 32);
                             int available = Math.max(1, columns - Math.max(0, x));
                             int minimum = isMultiSim(param.thisObject)
-                                    ? Math.min(MULTI_SIM_MIN_WIDTH, available) : 1;
+                                    ? Math.max(1, Math.min(MULTI_SIM_MIN_WIDTH, available)) : 1;
                             int desiredWidth = Math.max(minimum, Math.min(requestedWidth, available));
 
                             long current = XposedHelpers.getLongField(param.getResult(), "packedValue");
@@ -433,10 +438,11 @@ final class PortraitResizeHooks {
                             ACTIVE_MULTISIM_EARLY_GATE_STATE.set(earlyGateState);
                             MULTISIM_RESIZE_HANDLE_CALLED.set(Boolean.FALSE);
                             int selectedCols = Prefs.portraitColumns();
-                            multiSimMinWidth = Math.min(MULTI_SIM_MIN_WIDTH, selectedCols);
-                            multiSimMinHeight = 1;
+                            multiSimMinWidth = Math.max(1, Math.min(MULTI_SIM_MIN_WIDTH, selectedCols));
                             multiSimMaxWidth = selectedCols;
-                            multiSimMaxHeight = 1;
+                            // Preserve native/runtime height bounds; only width is clamped to grid.
+                            if (multiSimMinHeight < 1) multiSimMinHeight = 1;
+                            if (multiSimMaxHeight < multiSimMinHeight) multiSimMaxHeight = Math.max(1, multiSimMinHeight);
                             updateMultiSimCurrentSpan(tile);
                         } catch (Throwable t) {
                             PortraitQuickSettingsHooks.logOnce("multisim-compose-state-read",
@@ -548,11 +554,16 @@ final class PortraitResizeHooks {
                     // ownership. That read may be false during Compose re-entry even though
                     // this is the active portrait Multi-SIM lambda.
                     if (!multiSimTile || !PortraitQuickSettingsHooks.isPortrait()) return;
-                    if (!multiSimInScope && !PortraitQuickSettingsHooks.isPortraitPanelScreen()) return;
+                    boolean portraitPanel = PortraitQuickSettingsHooks.isPortraitPanelScreen();
+                    if (!multiSimInScope && !portraitPanel) return;
                     String tileType = tile.getClass().getSimpleName();
                     boolean nativeEnabled = Boolean.TRUE.equals(param.getResult());
                     boolean effective = nativeEnabled;
-                    if (multiSimInScope) {
+                    // Force enabled for Multi-SIM on portrait panel so the generic resize
+                    // gate can render a handle whenever Samsung's composition reaches it.
+                    // (Dedicated MultiSIMPreferredBarKt path currently bypasses this gate;
+                    // this keeps behavior correct if Samsung routes through the generic path.)
+                    if (portraitPanel) {
                         effective = true;
                         param.setResult(Boolean.TRUE);
                         multiSimAffordanceLogged = true;
@@ -560,12 +571,60 @@ final class PortraitResizeHooks {
                     Util.log("MULTISIM_PREDICATE: tile=" + tileType
                             + " native=" + nativeEnabled + " effective=" + effective
                             + " inMultiSimLambda=" + multiSimInScope
-                            + " portrait=true source=GridTileItem.isResizeEnabled()");
+                            + " portraitPanel=" + portraitPanel
+                            + " source=GridTileItem.isResizeEnabled()");
                 }
             });
             predicateCount++;
         } catch (Throwable t) {
             Util.log("Multi-SIM GridTileItem.isResizeEnabled predicate hook unavailable: " + t);
+        }
+
+        // Dedicated Multi-SIM composable path (DEX-confirmed): SpannableGridTileKt Lambda3
+        // dispatches MultiSimPreferredBar to MultiSIMPreferredBarKt.MultiSimPreferredBar and
+        // does not run the generic isResizeEnabled/ResizeHandle branch for that case.
+        // Hook the dedicated composable so we can confirm it is active on device and keep
+        // span/constraint state in sync. (No Compose ResizeHandle exists in this method.)
+        int dedicatedCount = 0;
+        try {
+            Class<?> multiSimKt = XposedHelpers.findClass(
+                    Stock.QS + "ui.tiles.MultiSIMPreferredBarKt", loader);
+            for (Method method : multiSimKt.getDeclaredMethods()) {
+                if (!"MultiSimPreferredBar".equals(method.getName())) continue;
+                Class<?>[] p = method.getParameterTypes();
+                // MultiSimPreferredBar(scope, modifier, item, composer, flags)
+                if (p.length < 4) continue;
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            Object tile = param.args.length > 2 ? param.args[2] : null;
+                            if (!multiSim.isInstance(tile) || !PortraitQuickSettingsHooks.isPortrait()) return;
+                            int selectedCols = Prefs.portraitColumns();
+                            multiSimMinWidth = Math.max(1, Math.min(MULTI_SIM_MIN_WIDTH, selectedCols));
+                            multiSimMaxWidth = selectedCols;
+                            if (multiSimMinHeight < 1) multiSimMinHeight = 1;
+                            if (multiSimMaxHeight < multiSimMinHeight) multiSimMaxHeight = Math.max(1, multiSimMinHeight);
+                            updateMultiSimCurrentSpan(tile);
+                            logMultiSimStateChange("dedicated-compose-" + System.identityHashCode(tile),
+                                    selectedCols + "|" + multiSimCurWidth + "x" + multiSimCurHeight,
+                                    "MULTISIM_DEDICATED_COMPOSE: tile=MultiSimPreferredBar"
+                                            + " selectedCols=" + selectedCols
+                                            + " panelSpan=" + multiSimCurWidth + "x" + multiSimCurHeight
+                                            + " min=" + multiSimMinWidth + "x" + multiSimMinHeight
+                                            + " max=" + multiSimMaxWidth + "x" + multiSimMaxHeight
+                                            + " editMode=" + PortraitQuickSettingsHooks.isPortraitEditing()
+                                            + " note=dedicated-MultiSIMPreferredBarKt-path-no-generic-ResizeHandle");
+                        } catch (Throwable t) {
+                            PortraitQuickSettingsHooks.logOnce("multisim-dedicated-compose",
+                                    "Multi-SIM dedicated compose hook failed: " + t);
+                        }
+                    }
+                });
+                dedicatedCount++;
+            }
+        } catch (Throwable t) {
+            Util.log("Multi-SIM dedicated MultiSIMPreferredBarKt hook unavailable: " + t);
         }
 
         if (composeObserverCount == 0 || predicateCount == 0) {
@@ -574,7 +633,8 @@ final class PortraitResizeHooks {
         PortraitQuickSettingsHooks.logOnce("multisim-resize-hooks-installed",
                 "Multi-SIM resize path hooks installed: Compose observer=" + composeObserverCount
                         + ", native GridTileItem.isResizeEnabled() if-eqz gate="
-                        + predicateCount + ", ResizeHandle observer=" + handleObserverCount);
+                        + predicateCount + ", ResizeHandle observer=" + handleObserverCount
+                        + ", dedicated MultiSIMPreferredBarKt observer=" + dedicatedCount);
     }
 
     
