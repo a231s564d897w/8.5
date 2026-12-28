@@ -20,7 +20,7 @@ Samsung remains responsible for tile ordering, add/remove, edit transactions, pe
 
 ## Install
 
-1. Install the APK from the latest successful **Build Test APK (qs-fixes-2-staging)** workflow run on [`qs-fixes-2-staging`](https://github.com/a231s564d897w/8.5/actions/workflows/android-test-apk.yml).
+1. Install the APK from the latest successful **Build Test APK** workflow run on [`main`](https://github.com/a231s564d897w/8.5/actions/workflows/android-test-apk.yml?query=branch%3Amain).
 2. Enable the module in LSPosed/Vector with scope **System UI** (`com.android.systemui`).
 3. Open the app, select 4–8 columns, then tap **Restart System UI** (explicit confirmation; root is only used for that restart action).
 
