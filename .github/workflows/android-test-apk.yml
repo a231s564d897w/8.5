@@ -1,4 +1,4 @@
-name: Build Test APK
+name: LSPosed Test APK
 
 run-name: Test APK ${{ github.ref_name }} @ ${{ github.sha }}
 
@@ -88,92 +88,168 @@ jobs:
           # below still fail closed if the downloaded content is not exact.
           curl --fail --silent --show-error --location \
             --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
-            "$KEY_URL/testkey.pk8" -o "$RUNNER_TEMP/qs-signing/testkey.pk8"
+            "$KEY_URL/aosp-testkey.pk8" -o "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8"
           curl --fail --silent --show-error --location \
             --retry 6 --retry-all-errors --retry-delay 2 --retry-max-time 90 \
-            "$KEY_URL/testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/testkey.x509.pem"
+            "$KEY_URL/aosp-testkey.x509.pem" -o "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem"
 
-          ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.pk8")"
-          ACTUAL_CERT_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/testkey.x509.pem")"
-          test "$ACTUAL_KEY_BLOB" = "$EXPECTED_KEY_BLOB"
-          test "$ACTUAL_CERT_BLOB" = "$EXPECTED_CERT_BLOB"
+          ACTUAL_KEY_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8")"
+          ACTUAL_CERT_BLOB="$(git hash-object "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem")"
+          echo "Pinned key blob: $ACTUAL_KEY_BLOB"
+          echo "Pinned certificate blob: $ACTUAL_CERT_BLOB"
+          [[ "$ACTUAL_KEY_BLOB" == "$EXPECTED_KEY_BLOB" ]]
+          [[ "$ACTUAL_CERT_BLOB" == "$EXPECTED_CERT_BLOB" ]]
+          chmod 600 "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8"
+          chmod 644 "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem"
 
-          CERT_SHA256="$(
-            openssl x509 -in "$RUNNER_TEMP/qs-signing/testkey.x509.pem" -noout -fingerprint -sha256 \
-              | sed 's/^.*=//' | tr -d ':' | tr 'A-F' 'a-f'
-          )"
-          test "$CERT_SHA256" = "$EXPECTED_CERT_SHA256"
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --key "$RUNNER_TEMP/qs-signing/aosp-testkey.pk8" \
+            --cert "$RUNNER_TEMP/qs-signing/aosp-testkey.x509.pem" \
+            --out "$APK_SIGNED" \
+            "$APK_UNSIGNED"
+          test -s "$APK_SIGNED"
 
-          cp "$APK_UNSIGNED" "$APK_SIGNED"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_SIGNED" > "$RUNNER_TEMP/apksigner-verify.txt"
+          ACTUAL_CERT_SHA="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+            "$RUNNER_TEMP/apksigner-verify.txt" | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          [[ "$ACTUAL_CERT_SHA" == "$EXPECTED_CERT_SHA256" ]]
 
-          BUILD_TOOLS_DIR="$(ls -1d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --key "$RUNNER_TEMP/qs-signing/testkey.pk8" \
-            --cert "$RUNNER_TEMP/qs-signing/testkey.x509.pem" \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled false \
-            --v4-signing-enabled false \
-            "$APK_SIGNED"
+          APKANALYZER="$(command -v apkanalyzer || true)"
+          if [[ -z "$APKANALYZER" ]]; then
+            APKANALYZER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name apkanalyzer -print -quit)"
+          fi
+          [[ -n "$APKANALYZER" && -x "$APKANALYZER" ]]
 
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK_SIGNED"
-          "$BUILD_TOOLS_DIR/aapt" dump badging "$APK_SIGNED" | tee "$APK_DIR/app-release.badging.txt"
-          unzip -p "$APK_SIGNED" META-INF/MANIFEST.MF | grep -n "Name:" | head || true
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK_SIGNED")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK_SIGNED")"
+          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK_SIGNED")"
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK_SIGNED")"
+          DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$APK_SIGNED" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
-          RELEASE_NOTES_FILE="$RUNNER_TEMP/qs-release-notes.md"
-          printf 'Device-installable release APK for the quick settings grid rework.\n' > "$RELEASE_NOTES_FILE"
-          # APK inspection below is a packaging gate, not on-device acceptance.
-          printf 'Branch %s @ %s.\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" >> "$RELEASE_NOTES_FILE"
-          printf 'Automated checks passed in this run. Verify the fixes on-device (tile persistence, right-edge columns, QuickTileBox behavior, Multi-SIM resize) before treating this build as confirmed.\n' >> "$RELEASE_NOTES_FILE"
+          [[ "$APP_ID" == "io.github.hyeokyoo.tabqp" ]]
+          [[ "$VERSION_CODE" == "21" ]]
+          [[ "$VERSION_NAME" == "0.7.0-qs-test" ]]
+          [[ "$MIN_SDK" == "34" ]]
+          [[ "$DEBUGGABLE" == "false" ]]
 
-          APK_SHA256="$(sha256sum "$APK_SIGNED" | awk '{print $1}')"
-          APK_BYTES="$(stat -c%s "$APK_SIGNED")"
-          BADGING_PATH="$APK_DIR/app-release.badging.txt"
+          "$APKANALYZER" manifest print "$APK_SIGNED" > "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedmodule"' "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedminversion"' "$RUNNER_TEMP/manifest.xml"
+          grep -Fq 'android:name="xposedsharedprefs"' "$RUNNER_TEMP/manifest.xml"
+          AAPT2="${ANDROID_HOME}/build-tools/36.0.0/aapt2"
+          "$AAPT2" dump resources "$APK_SIGNED" > "$RUNNER_TEMP/resources.txt"
+          grep -Fq 'com.android.systemui' "$RUNNER_TEMP/resources.txt"
+          if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/manifest.xml"; then
+            echo "::error::Unexpected INTERNET permission in module manifest"
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
 
-          PACKAGE_NAME="$(sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" "$BADGING_PATH" | head -n 1)"
-          VERSION_NAME="$(sed -n "s/^package: .*versionName='\\([^']*\\)'.*/\\1/p" "$BADGING_PATH" | head -n 1)"
-          VERSION_CODE="$(sed -n "s/^package: .*versionCode='\\([^']*\\)'.*/\\1/p" "$BADGING_PATH" | head -n 1)"
-          MIN_SDK="$(sed -n "s/^sdkVersion:'\\([^']*\\)'.*/\\1/p" "$BADGING_PATH" | head -n 1)"
-          TARGET_SDK="$(sed -n "s/^targetSdkVersion:'\\([^']*\\)'.*/\\1/p" "$BADGING_PATH" | head -n 1)"
+          android_name = "{http://schemas.android.com/apk/res/android}name"
+          root = ET.parse(sys.argv[1]).getroot()
+          permissions = []
+          for element in root:
+              local_name = element.tag.rsplit("}", 1)[-1]
+              if local_name.startswith("uses-permission"):
+                  permissions.append((local_name, element.attrib.get(android_name, "<unnamed>")))
+          print("Merged manifest permission elements:", permissions)
+          if permissions:
+              raise SystemExit("Unexpected Android permission element(s) in merged module manifest")
+          PY
+
+          XPOSED_ENTRY="$(unzip -p "$APK_SIGNED" assets/xposed_init | tr -d '\r\n')"
+          [[ "$XPOSED_ENTRY" == "io.github.hyeokyoo.tabqp.MainHook" ]]
+
+          "$APKANALYZER" dex packages --defined-only "$APK_SIGNED" > "$RUNNER_TEMP/dex-packages.txt"
+          for required_class in MainHook GridColumns GridLayout QSPanelItemAdapter PortraitQuickSettingsHooks PortraitResizeHooks SettingsActivity; do
+            if ! grep -Fq "$required_class" "$RUNNER_TEMP/dex-packages.txt"; then
+              echo "::error::Required module class is missing from APK: $required_class"
+              exit 1
+            fi
+          done
+
+          (cd "$APK_DIR" && sha256sum "app-release.apk" > "app-release.apk.sha256")
+          cat > "$APK_DIR/BUILD-INFO.txt" <<EOF
+          Branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA}
+          Application ID: $APP_ID
+          Version: $VERSION_NAME ($VERSION_CODE)
+          Minimum SDK: $MIN_SDK
+          Xposed entry: $XPOSED_ENTRY
+          Xposed scope: com.android.systemui
+          Signing: fixed public AOSP development test certificate
+          Certificate SHA-256: $ACTUAL_CERT_SHA
+          APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")
+
+          IMPORTANT:
+          This is the single combined One UI 8.5 portrait QS fix and diagnostic build.
+          It observes both PanelItemStoreImpl._qsPanelItems flows: the outer StateFlowImpl holds
+          the inner StateFlowImpl<List<QSPanelItem>>, and updateQsPanelItems writes to the inner flow.
+          Registration remains active before a List is available; readCurrentPanelItems also falls
+          back to the flattened qsPanelItems ReadonlyStateFlow. Every real list decrease emits an
+          identity diff with before/after tile IDs and coordinates; growth is never labeled a drop.
+          saveTiles compares persisted GridTileData type|spec identities, including populated QuickTileBox.
+          Empty QuickTileBox remains in Samsung's selected panel list; it is never deleted by
+          load restoration, updateQsPanelItems, edit entry/exit, commit completion, or save hooks.
+          Its hidden portrait wrapper is fixed at x=0, 4x1. TILE_BOX visibility logs only when
+          its hidden/visible state, selected position, or size changes; portrait only.
+          The confirmed LoadEventCoordinatorImpl#loadTilesAsScreenType DEX filter compares
+          QSPanelItem.x + spanWidth against a hardcoded 4 for PORTRAIT (8 for LANDSCAPE).
+          Its resumed continuation holds ScreenType in L\$1 and the loaded Collection<QSPanelItem>
+          in result. The portrait hook restores original item references whose right edge fits
+          Prefs.portraitColumns(), without repacking or changing their UUIDs. LOAD_EVENT_FILTER_DECISION
+          logs native/effective widths, input/output counts, every restored tile and any tile still
+          outside selected bounds. The PID 9096 case changes the native 11-item result back to 11
+          items at selectedCols=6, including BrightBarWithTile, VolumeBarWithTile, and MediaPlayer.
+          AvailableGridTilesKt.TileContent receives selected portrait columns; AVAIL_SNAP reports
+          QuickTileBox presence/IDs, while unplaced sentinel coordinates remain untouched.
+          DEX code units 0146-0156 show f\$12 MutableState<Boolean> is the early if-nez gate;
+          its getter return is identity-scoped false only during the exact portrait Multi-SIM edit
+          lambda; the captured State is never mutated. In the
+          decorated branch f\$17 must be false, f\$2 editMode true, f\$18 false, and f\$25
+          View non-null. After f\$25, the remaining branch conditions are f\$9=false,
+          f\$2 editMode=true, and f\$5=false, followed by GridTileItem.isResizeEnabled()
+          at DEX 0x0508; if-eqz at 0x050f skips ResizeHandle when that predicate is false.
+          GridTileItem.isResizeEnabled() native default returns true for MultiSimPreferredBar.
+          The scoped hook guarantees/logs effective true without requiring a live GridStore
+          ownership lookup, and nested compose scopes restore their parent ThreadLocal state.
+          MULTISIM_COMPOSE, MULTISIM_RESIZE_BRANCH, and MULTISIM_EARLY_GATE emit only on state
+          transitions. MULTISIM_PREDICATE records native/effective results for every call and
+          MULTISIM_RESIZE_HANDLE records every ResizeHandle invocation. f\$26 is the later
+          Boolean argument passed into ResizeHandle, not the callsite gate.
+          Both exact R8 callers are deoptimized. The resizeConstraints caller is also deoptimized
+          so the inherited maximum follows selected portrait columns. Current span is read from
+          the QSPanelItem wrapper. Application/caller diagnostics remain fixed; GridStore 5x5/5x10
+          writes are unchanged. Hooks remain portrait-only; landscape remains stock.
+          Device runtime verification pending.
+          EOF
 
           {
-            echo "QS Grid Rework test APK"
-            echo "Repository: ${GITHUB_REPOSITORY}"
-            echo "Branch: ${GITHUB_REF_NAME}"
-            echo "Commit: ${GITHUB_SHA}"
-            echo "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-            echo "Build UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "Package: ${PACKAGE_NAME}"
-            echo "Version: ${VERSION_NAME} (${VERSION_CODE})"
-            echo "Min SDK: ${MIN_SDK}"
-            echo "Target SDK: ${TARGET_SDK}"
-            echo "APK bytes: ${APK_BYTES}"
-            echo "APK SHA-256: ${APK_SHA256}"
-            echo "Signing: existing public AOSP testkey (fixed for this test line)"
-            echo "Signer cert SHA-256: ${EXPECTED_CERT_SHA256}"
-            echo "Scope: com.android.systemui only"
-            echo "Expected hook classes: io.github.hyeokyoo.tabqp.MainHook, io.github.hyeokyoo.tabqp.PortraitQuickSettingsHooks, io.github.hyeokyoo.tabqp.PortraitResizeHooks"
-            echo "Note: No Xposed hooks are packaged in this CI line yet; it is only a signed LSPosed-install smoke test."
-          } > "$APK_DIR/BUILD-INFO.txt"
+            echo "## LSPosed test APK"
+            echo
+            echo "- Application ID: $APP_ID"
+            echo "- Version: $VERSION_NAME ($VERSION_CODE)"
+            echo "- Minimum SDK: $MIN_SDK"
+            echo "- Xposed entry point: $XPOSED_ENTRY"
+            echo "- Xposed scope: com.android.systemui"
+            echo "- Signature: verified with the fixed AOSP development test certificate"
+            echo "- Certificate SHA-256: $ACTUAL_CERT_SHA"
+            echo "- APK SHA-256: $(cut -d ' ' -f 1 "$APK_SIGNED.sha256")"
+            echo "- Functional status: nested StateFlow observer; selected-width override for the DEX-confirmed LoadEventCoordinator portrait width-4 filter using the resumed continuation's original QSPanelItem collection; empty QuickTileBox retained, hidden 4x1, transition-only visibility logs; Multi-SIM f\$12/f\$17/f\$18/f\$25/f\$9/f\$5 branch diagnostics, nested scope-safe isResizeEnabled effective true, transition-only compose/gate logs, every predicate/handle invocation logged; selected-column maximum and QSPanelItem current-span readback; portrait only, landscape stock, device runtime verification pending"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          printf '%s  %s\n' "$APK_SHA256" "$(basename "$APK_SIGNED")" > "$APK_DIR/app-release.apk.sha256"
+          echo "apk=$APK_SIGNED" >> "$GITHUB_OUTPUT"
 
-          cp "$APK_SIGNED" "$RUNNER_TEMP/qs-grid-rework-test.apk"
-          cp "$APK_DIR/app-release.apk.sha256" "$RUNNER_TEMP/qs-grid-rework-test.apk.sha256"
-          cp "$APK_DIR/BUILD-INFO.txt" "$RUNNER_TEMP/BUILD-INFO.txt"
-
-          echo "apk=$RUNNER_TEMP/qs-grid-rework-test.apk" >> "$GITHUB_OUTPUT"
-          echo "checksum=$RUNNER_TEMP/qs-grid-rework-test.apk.sha256" >> "$GITHUB_OUTPUT"
-          echo "build_info=$RUNNER_TEMP/BUILD-INFO.txt" >> "$GITHUB_OUTPUT"
-          echo "release_notes=$RELEASE_NOTES_FILE" >> "$GITHUB_OUTPUT"
-
-      - name: Upload signed APK
-        uses: actions/upload-artifact@v7
+      - name: Upload signed APK and build details
+        uses: actions/upload-artifact@v4
         with:
           name: qs-grid-rework-test-${{ github.sha }}
-          if-no-files-found: error
-          retention-days: 30
           path: |
             ${{ steps.package.outputs.apk }}
-            ${{ steps.package.outputs.checksum }}
-            ${{ steps.package.outputs.build_info }}
+            ${{ steps.package.outputs.apk }}.sha256
+            app/build/outputs/apk/release/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 14
