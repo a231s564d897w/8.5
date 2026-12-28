@@ -50,14 +50,14 @@ public final class QSPanelItemAdapterHostTest {
         FakeQSPanelItem box = item("TileBox", 4, 1, pack(0, 0), innerGrid);
         FakeQSPanelItem neighbor = item("Wi-Fi", 1, 1, pack(4, 0), new Object());
         List<?> result = adapter().normalize(Arrays.asList(box, neighbor), 4, 8, true);
-        FakeQSPanelItem widened = (FakeQSPanelItem) result.get(0);
+        FakeQSPanelItem normalizedBox = (FakeQSPanelItem) result.get(0);
         FakeQSPanelItem shifted = (FakeQSPanelItem) result.get(1);
-        require(widened.spanWidth == 8,
-                "populated QuickTileBox outer wrapper must fill selected columns");
-        require(widened.gridTileItem == innerGrid && innerGrid.tiles.get(0) == innerButton,
+        require(normalizedBox.spanWidth == 4,
+                "populated QuickTileBox outer wrapper must keep its saved/native span (no forced full-width expansion)");
+        require(normalizedBox.gridTileItem == innerGrid && innerGrid.tiles.get(0) == innerButton,
                 "inner tile collection and identities must remain untouched");
-        require((int) shifted.spanOffset > 0,
-                "neighbor overlapped by the expanded outer box must move down");
+        require(shifted.spanOffset == pack(4, 0),
+                "neighbor should remain in place when QuickTileBox is not force-expanded");
         List<GridLayout.Tile> geometry = new ArrayList<>();
         for (Object value : result) {
             FakeQSPanelItem item = (FakeQSPanelItem) value;
