@@ -72,16 +72,20 @@ final class QSPanelItemAdapter {
                     && QUICK_TILE_BOX_CLASS.equals(wrappedTile.getClass().getName());
             boolean quickTileBoxPopulated = quickTileBox && isQuickTileBoxPopulated(wrappedTile);
             boolean quickTileBoxKnownEmpty = quickTileBox && isQuickTileBoxKnownEmpty(wrappedTile);
-            boolean fullWidth = quickTileBox && (!portrait || quickTileBoxPopulated);
-            // Only a positively identified empty box is pinned to its current safe span.
-            // Unknown contents are not treated as empty or widened by this special-span path.
+            // Never force QuickTileBox to full selected width. The outer wrapper is a
+            // normal resizable grid item; preserve its saved/native span (clamped to bounds)
+            // and only normalize position/collision. Do not proportionally scale it up to
+            // full width on column changes.
+            boolean fullWidth = false;
             int fixedWidth = portrait && quickTileBoxKnownEmpty
                     ? GridColumns.MIN
+                    : (portrait && quickTileBox && !quickTileBoxKnownEmpty)
+                    ? Math.max(1, Math.min(targetColumns, width))
                     : portrait && multiSimWidth > 0 && wrappedTile != null
                     && MULTI_SIM_CLASS.equals(wrappedTile.getClass().getName())
                     ? multiSimWidth : 0;
             if (portrait && quickTileBoxKnownEmpty) {
-                // Keep Samsung's required selected-layout placeholder but retain its native
+                // Keep Samsung's required selected-layout placeholder but retain a safe
                 // 4x1 footprint at the row origin; visual suppression is handled by QuickTileBoxKt.
                 x = 0;
                 width = GridColumns.MIN;
